@@ -10,7 +10,7 @@ Choose your Home app and the services that start with your Samsung TV. System is
 
 ## Full setup
 
-Use the [development CLI](https://github.com/TizenForge/tizenforge#getting-started) on a Linux PC. Root gives full access to the TV. Check support first. If root fails, stop before setup.
+Use the [TizenForge CLI](https://github.com/TizenForge/tizenforge#getting-started) on a Linux PC. Root gives full access to the TV. Check support first. If root fails, stop before setup.
 
 ```sh
 tizenforge check --root
