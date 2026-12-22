@@ -33,7 +33,7 @@ On the PC that ran setup, use the saved setup record to undo its changes.
 tizenforge setup --remove
 ```
 
-This restores the previous Home app when available. Packages you already had stay installed. If Firewall was on, restart the TV to clear its active rules. The [removal guide](https://github.com/TizenForge/tizenforge/blob/main/docs/setup.md#remove-tizenforge) covers other cases.
+This makes Samsung Home the Home app again. Packages you already had stay installed. If Firewall was on, restart the TV to clear its active rules. The [removal guide](https://github.com/TizenForge/tizenforge/blob/main/docs/setup.md#remove-tizenforge) covers other cases.
 
 ## Package
 
