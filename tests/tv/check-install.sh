@@ -31,7 +31,7 @@ cleanup() {
     exit "$status"
 }
 trap cleanup EXIT
-installed+=("$system"); tizenforge install "$1/$system.tpk"
+installed+=("$system"); tizenforge install --root --autostart "$1/$system.tpk"
 installed+=("$probe"); tizenforge install "$2/$probe.tpk"
 data=/home/owner/apps_rw/$probe/data
 on_tv "mkdir -p $data && cat > $data/test.apk && chmod 644 $data/test.apk" < "$3"

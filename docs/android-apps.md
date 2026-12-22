@@ -85,9 +85,9 @@ of the remote need a test by hand.
 
 ## Requests of root
 
-`tizenforge install app.apk` uses the service when System is installed, so an
-APK gets the same package from a computer and from an app. A root process on
-the TV writes the request, because the PC has root access:
+Version 0.1.0 of the CLI sends an APK to this service. Later versions make the
+package on the computer and do not use it. A root process on
+the TV writes the request:
 
 1. It puts the APKs in `D/root/<nonce>/`, where `D` is the data folder of
    `<prefix>.system`. The folder has the mode 700 and the files the mode 600,
