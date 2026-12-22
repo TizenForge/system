@@ -2,20 +2,38 @@
 
 # TizenForge System
 
-> Most of the code and the documentation in this repository were written with AI tools.
+Choose your Home app and the services that start with your Samsung TV. System is part of the full setup. You can install [Android apps](https://github.com/TizenForge/tizenforge#install-an-android-app) or [Launcher alone](https://github.com/TizenForge/launcher) without it.
 
-TizenForge System is a Rust service for Samsung TVs. Apps ask it to change the Home app and to install Android apps. It also holds the DRM modules for Android apps and sets the clock. The TPK uses the same .NET host as sshd. The launcher is a separate owner app and can start without this service.
-
-The package also has Startup, which is the Home app of the TV. At the first start after power on, it shows the TizenForge logo, sets the clock and starts the services of the installed apps. Then, and at each press of the Home key, it opens the Home app that the user chose.
-
-The third part is the TizenForge app. Its Startup page selects the Home app and turns the services on and off that start with the TV.
-
-![The Startup page. On the left are the Home app and the time server. On the right are three services that start with the TV, each with a switch](docs/app.jpg)
+![The TizenForge app shows Launcher as Your Home app and switches for System Services, Firewall and SSH under Startup.](docs/app.jpg)
 
 *The picture shows example data. App names belong to their owners.*
 
-To install it, run `tizenforge setup`. The [setup guide](https://tizenforge.github.io/setup.html) shows the steps.
+## Full setup
 
+Use the [development CLI](https://github.com/TizenForge/tizenforge#getting-started) on a Linux PC. Root gives full access to the TV. Check support first. If root fails, stop before setup.
+
+```sh
+tizenforge check --root
+tizenforge setup
+```
+
+Review the selected packages before confirming. Setup installs Launcher and a package with three parts.
+
+- **Startup** becomes the TV’s Home app. It opens Launcher by default. When you press Home, it opens the app you selected.
+- **System** handles requests to change Home and install Android apps. It also supplies DRM modules and sets the clock.
+- **TizenForge** is the settings screen. Choose **Your Home app** or switch individual services on and off under **Startup**.
+
+Samsung Home stays installed. The standalone Launcher does not need these services. See [compatibility and test coverage](https://github.com/TizenForge/tizenforge/blob/main/docs/compatibility.md) before relying on a particular model.
+
+## Undo full setup
+
+On the PC that ran setup, use the saved setup record to undo its changes.
+
+```sh
+tizenforge setup --remove
+```
+
+This restores the previous Home app when available. Packages you already had stay installed. If Firewall was on, restart the TV to clear its active rules. The [removal guide](https://github.com/TizenForge/tizenforge/blob/main/docs/setup.md#remove-tizenforge) covers other cases.
 
 ## Package
 
@@ -72,6 +90,8 @@ The app `<prefix>.system.confirm` asks the user before a change that adds code, 
 - [Android apps](docs/android-apps.md): the installation of APKs, the operations and the errors.
 - [Services and workers](docs/services.md): the Widevine service for ATL, the clock and its NTP servers, the Home key, USB gamepads, and the services that the user turned off.
 - [Development](docs/development.md): the workspace, the package entries, the checks and the TV tests.
+
+> Most of the code and the documentation in this repository were written with AI tools.
 
 ## License
 
