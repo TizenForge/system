@@ -1,0 +1,12 @@
+[package]
+name = "tizenforge-system-boot"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+tizenforge-app.workspace = true
+tizenforge-packages.workspace = true
+tizenforge-system-protocol.workspace = true
+log.workspace = true

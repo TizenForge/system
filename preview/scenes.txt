@@ -1,0 +1,23 @@
+# name | settings with ; between them | keys
+first        | home io.tf.launcher |
+main         | home org.example.projectivy; many | right down
+no-time      | home org.example.projectivy; no-time | right
+off          | home org.example.projectivy | right down ok
+starting     | home org.example.projectivy; off; slow | right down ok
+stopping     | home org.example.projectivy; slow | right down ok
+stopped      | home org.example.projectivy; stopped | right
+firewall     | home org.example.projectivy | right ok
+cancelled    | home org.example.projectivy; cancel | right ok
+none         | home io.tf.launcher; none | right
+long         | home org.example.projectivy; many | right down down down down down down down down down down
+home         | home org.example.projectivy | ok
+home-second  | home org.example.projectivy | ok down
+home-other   | home org.example.projectivy | ok down down down down down down down down
+home-end     | home org.example.projectivy | ok down down down down down down down down down down down down down down down down
+launcher     | home io.tf.launcher; no-hold | ok
+chosen       | home org.example.projectivy | ok down ok
+clock        | home org.example.projectivy | down
+time         | home org.example.projectivy | down ok
+time-chosen  | home org.example.projectivy | down ok down ok
+time-other   | home org.example.projectivy | down ok down down down ok
+silent       | silent |

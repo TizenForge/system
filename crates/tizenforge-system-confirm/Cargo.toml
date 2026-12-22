@@ -1,0 +1,18 @@
+[package]
+name = "tizenforge-system-confirm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+tizenforge-app.workspace = true
+tizenforge-packages.workspace = true
+tizenforge-dialog = { git = "https://github.com/TizenForge/platform.git" }
+tizenforge-system-boot.workspace = true
+tizenforge-system-install.workspace = true
+tizenforge-system-protocol.workspace = true
+log.workspace = true

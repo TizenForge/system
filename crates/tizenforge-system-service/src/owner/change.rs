@@ -1,0 +1,170 @@
+//! A change of the Home app, which a worker runs.
+use super::Owner;
+use super::home::{LAST_HOME, last_home};
+use super::request::error;
+use crate::{files, watch, worker};
+use std::time::{Duration, Instant};
+use tizenforge_app::messages::RemotePort;
+use tizenforge_app::{AppControlReplyResult, Bundle, LaunchId};
+use tizenforge_packages::{ApplicationManager, HomeApp};
+use tizenforge_system_protocol::{Request, Response, decode, encode};
+
+const WORKER_TIMEOUT: Duration = Duration::from_secs(15);
+
+/// One accepted Home change. A worker runs it, and the reply follows its end.
+#[derive(Debug, PartialEq)]
+pub(super) struct Change {
+    pub(super) id: u64,
+    pub(super) home: Request,
+    /// The app that `UseLauncher` selects. It is empty for the other requests.
+    pub(super) target: String,
+    /// No client waits. Samsung Home replaces a Home app that crashes.
+    pub(super) fallback: bool,
+}
+
+pub(super) struct Pending {
+    pub(super) change: (Change, Option<RemotePort>),
+    pub(super) launch: LaunchId,
+    pub(super) result: Option<Result<Response, String>>,
+    /// The worker was running at one poll. Before that, AMD can report it as not running.
+    pub(super) seen: bool,
+    pub(super) deadline: Instant,
+}
+
+/// The worker must report the app that the request selects.
+pub(super) fn verified(target: &str, op: Request, response: Response) -> Response {
+    match (&response, op) {
+        (Response::Home { .. }, Request::Home) => response,
+        (Response::Home { application_id }, Request::UseLauncher) if application_id == target => response,
+        (Response::Home { application_id }, Request::UseSamsung) if application_id == HomeApp::SAMSUNG => response,
+        (Response::Error(_), _) => response,
+        _ => Response::Error("unavailable".into()),
+    }
+}
+
+impl Owner<'_> {
+    /// Launches the worker, or saves the choice for Startup when the TV opens Startup as its Home app.
+    pub(super) fn start(&mut self, change: Change, remote: Option<RemotePort>) {
+        if self.pending.is_some() {
+            return self.finish((change, remote), Err("busy".into()));
+        }
+        if change.home == Request::UseSamsung {
+            self.leaving = self.custom_home();
+        }
+        // The smoke package only simulates the change, so its worker must run.
+        let by_startup = change.home != Request::Home && option_env!("TF_SYSTEM_CHECK").is_none() && self.startup.is_home();
+        if by_startup {
+            let id = if change.home == Request::UseSamsung { HomeApp::SAMSUNG.into() } else { change.target.clone() };
+            let result = match self.startup.choose(&id) {
+                Ok(()) => {
+                    log::info!("system: Startup opens {id} as the Home app");
+                    Ok(Response::Home { application_id: id })
+                }
+                Err(e) => {
+                    log::warn!("system: cannot save the Home app {id}: {e}");
+                    Err("unavailable".into())
+                }
+            };
+            return self.finish((change, remote), result);
+        }
+        match worker::launch(self.app, change.id, change.home, &change.target) {
+            Ok(launch) => {
+                log::info!("system: {launch:?} runs {:?}", change.home);
+                self.pending = Some(Pending {
+                    change: (change, remote),
+                    launch,
+                    result: None,
+                    seen: false,
+                    deadline: Instant::now() + WORKER_TIMEOUT,
+                });
+            }
+            Err(e) => {
+                log::warn!("system: worker launch failed: {e}");
+                self.finish((change, remote), Err("unavailable".into()));
+            }
+        }
+    }
+
+    pub(super) fn worker_replied(&mut self, request: LaunchId, result: AppControlReplyResult, data: &Bundle) {
+        let Some(p) = self.pending.as_mut().filter(|p| p.launch == request) else {
+            return;
+        };
+        log::info!("system: {request:?} worker replied {result:?}");
+        let change = &p.change.0;
+        p.result = Some(if result != AppControlReplyResult::Succeeded {
+            Err("unavailable".into())
+        } else {
+            match decode(data) {
+                Some((id, response)) if id == change.id => match verified(&change.target, change.home, response) {
+                    Response::Error(code) => Err(code),
+                    response => Ok(response),
+                },
+                _ => Err("unavailable".into()),
+            }
+        });
+        // The worker cannot write this log file, and dlog loses its lines within minutes.
+        if let Some(Err(code)) = &p.result {
+            log::warn!("system: {request:?} worker failed: {code}");
+        }
+    }
+
+    pub(super) fn check_worker(&mut self) {
+        let Some(p) = self.pending.as_mut() else {
+            return;
+        };
+        // Tizen can reject the next launch until this instance exits, so answer after teardown.
+        // A worker that exits without a reply failed, for example when its root bootstrap fails.
+        let running = ApplicationManager::is_running(&self.worker_id).ok();
+        p.seen |= running == Some(true);
+        let exited = running == Some(false) && (p.seen || p.result.is_some());
+        if !exited && Instant::now() < p.deadline {
+            return;
+        }
+        let p = self.pending.take().expect("pending is set");
+        let result = p.result.unwrap_or_else(|| {
+            let code = if exited { "unavailable" } else { "timeout" };
+            log::warn!("system: {:?} worker gave no reply: {code}", p.launch);
+            Err(code.into())
+        });
+        self.finish(p.change, result);
+    }
+
+    pub(super) fn finish(&mut self, (change, remote): (Change, Option<RemotePort>), result: Result<Response, String>) {
+        if result.is_ok() && change.home == Request::UseLauncher {
+            let file = self.dir.join(LAST_HOME);
+            if let Err(e) = files::write_atomic(&file, &change.target) {
+                log::warn!("system: cannot save the Home app: {e}");
+            }
+            // An app that asks for itself is a launcher. The user can also select an app that is none.
+            let plain =
+                change.target != self.startup.launcher && remote.as_ref().is_some_and(|remote| remote.application_id != change.target);
+            watch::set_plain(&self.dir, plain.then_some(change.target.as_str()));
+        }
+        if result.is_ok() && change.home != Request::Home {
+            let fell_back = change.fallback;
+            watch::set_fell_back(&self.dir, fell_back);
+            self.watch.reset();
+            self.fallback = None;
+            if fell_back {
+                self.open_home(HomeApp::SAMSUNG);
+            }
+            // The smoke package only simulates the change, so it must not touch the real Samsung Home.
+            if change.home == Request::UseSamsung && option_env!("TF_SYSTEM_CHECK").is_none() {
+                let home = self.leaving.take();
+                self.add_tile(&home.unwrap_or_else(|| last_home(&self.dir, &self.startup.default)));
+            }
+        }
+        let Some(remote) = remote else {
+            match result {
+                Ok(_) => log::info!("system: Samsung Home is the Home app"),
+                Err(code) => log::warn!("system: the fallback failed: {code}"),
+            }
+            return;
+        };
+        let reply = match result {
+            Ok(response) => encode(change.id, response),
+            Err(code) => error(change.id, &code),
+        };
+        self.send(&remote, reply);
+    }
+}

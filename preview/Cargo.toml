@@ -1,0 +1,25 @@
+# Renders the TizenForge app on the desktop. docs/development.md describes the use.
+[package]
+name = "settings-preview"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-only"
+publish = false
+
+[workspace]
+
+[dependencies]
+tizenforge-dialog = { git = "https://github.com/TizenForge/platform.git" }
+tizenforge-packages = { git = "https://github.com/TizenForge/platform.git" }
+tizenforge-system = { git = "https://github.com/TizenForge/platform.git" }
+tizenforge-system-client = { path = "../crates/tizenforge-system-client" }
+slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "renderer-femtovg", "backend-winit-x11"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+log = "0.4"
+
+[build-dependencies]
+slint-build = "=1.19.1"
+
+[profile.dev]
+debug = 0
+opt-level = 1

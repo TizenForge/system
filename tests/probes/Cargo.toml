@@ -1,0 +1,16 @@
+[package]
+name = "tizenforge-system-probes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+tizenforge-app.workspace = true
+tizenforge-packages.workspace = true
+tizenforge-system-drm.workspace = true
+tizenforge-system-client.workspace = true
+log.workspace = true

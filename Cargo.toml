@@ -1,0 +1,31 @@
+[workspace]
+members = ["crates/*", "tests/probes"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "GPL-3.0-only"
+
+[workspace.dependencies]
+tizenforge-app = { git = "https://github.com/TizenForge/platform.git" }
+tizenforge-packages = { git = "https://github.com/TizenForge/platform.git" }
+tizenforge-system = { git = "https://github.com/TizenForge/platform.git" }
+tizenforge-window = { git = "https://github.com/TizenForge/platform.git", features = ["tbm"] }
+tizenforge-sys = { git = "https://github.com/TizenForge/platform.git" }
+tizenforge-system-boot = { path = "crates/tizenforge-system-boot" }
+tizenforge-system-client = { path = "crates/tizenforge-system-client" }
+tizenforge-system-drm = { path = "crates/tizenforge-system-drm" }
+tizenforge-system-protocol = { path = "crates/tizenforge-system-protocol" }
+tizenforge-system-install = { path = "crates/tizenforge-system-install" }
+tizenforge-apk-wrapper = { git = "https://github.com/TizenForge/apk-wrapper.git" }
+sha2 = "0.11"
+log = "0.4"
+libc = "0.2"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"

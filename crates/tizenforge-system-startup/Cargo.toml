@@ -1,0 +1,20 @@
+[package]
+name = "tizenforge-system-startup"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+tizenforge-app.workspace = true
+tizenforge-packages.workspace = true
+tizenforge-system.workspace = true
+tizenforge-system-boot.workspace = true
+tizenforge-window.workspace = true
+log.workspace = true
+
+[build-dependencies]
+tiny-skia = { version = "0.11", default-features = false, features = ["std"] }

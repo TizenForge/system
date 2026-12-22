@@ -1,0 +1,234 @@
+export struct Picture {
+    // The logo of the app. Without it, the letter shows.
+    logo: image,
+    has-logo: bool,
+    // The logo is a picture up to its edge.
+    whole: bool,
+    face: color,
+    letter: string,
+}
+
+export struct Service {
+    name: string,
+    picture: Picture,
+    on: bool,
+    state: string,
+    // The service starts or ends now.
+    busy: bool,
+    // The state is a problem.
+    warn: bool,
+    root: bool,
+    // The user cannot turn it off.
+    required: bool,
+}
+
+export struct App {
+    name: string,
+    picture: Picture,
+    current: bool,
+    // The first app below the heading.
+    first-other: bool,
+    y: length,
+}
+
+export global Look {
+    out property <duration> focus: 160ms;
+    out property <duration> scroll: 220ms;
+    out property <duration> slide: 240ms;
+    out property <color> accent: #ff753a;
+    out property <length> margin: 96px;
+    out property <length> right: 892px;
+    out property <length> right-width: 932px;
+    out property <length> pitch: 92px;
+    out property <string> font: "Lexend Deca";
+    out property <color> back: #0d0f13;
+    out property <color> ink: #0b0d11;
+    out property <color> ink-soft: #4a4f59;
+    out property <color> soft: #c3c8d1;
+    out property <color> dim: #a3a9b5;
+    out property <color> panel: #1b1f27;
+}
+
+export component Words inherits Text {
+    vertical-alignment: center;
+    font-family: Look.font;
+    color: white;
+}
+
+export component Switch {
+    in property <bool> checked;
+    in property <bool> focused;
+    in property <bool> locked;
+    width: 58px;
+    height: 32px;
+    opacity: root.locked ? 0.4 : 1;
+    Rectangle {
+        border-radius: 16px;
+        background: root.focused ? (root.checked ? Look.ink : #0b0d1138) : (root.checked ? Look.accent : #ffffff30);
+        Rectangle {
+            x: root.checked ? 30px : 4px;
+            width: 24px;
+            height: 24px;
+            border-radius: 12px;
+            background: !root.focused && root.checked ? Look.ink : white;
+            animate x { duration: Look.focus; easing: ease-out; }
+        }
+    }
+}
+
+// A view that fades in and out.
+export component Layer {
+    in property <bool> shown;
+    out property <float> o: root.shown ? 1 : 0;
+    animate o { duration: Look.slide; easing: ease-out; }
+    width: 100%;
+    height: 100%;
+    opacity: root.o;
+    visible: root.o > 0.01;
+    @children
+}
+
+export component AppIcon inherits Rectangle {
+    in property <Picture> data;
+    in property <length> size;
+    width: root.size;
+    height: root.size;
+    border-radius: root.size * 0.24;
+    background: root.data.face;
+    clip: true;
+    if root.data.has-logo: Image {
+        width: root.data.whole ? 100% : 68%;
+        height: self.width;
+        source: root.data.logo;
+        image-fit: contain;
+        image-rendering: smooth;
+    }
+    if !root.data.has-logo: Text {
+        text: root.data.letter;
+        font-family: Look.font;
+        font-size: root.size * 0.46;
+        font-weight: 600;
+        color: white;
+    }
+}
+
+component Row inherits Rectangle {
+    in property <bool> focused;
+    in property <Picture> picture;
+    in property <string> name;
+    in property <string> mark;
+    in property <string> detail;
+    in property <string> state;
+    in property <color> state-color;
+    in property <bool> busy;
+    width: Look.right-width;
+    height: Look.pitch;
+    border-radius: 28px;
+    background: root.focused ? white : transparent;
+    HorizontalLayout {
+        padding-left: 28px;
+        padding-right: 28px;
+        spacing: 24px;
+        VerticalLayout {
+            alignment: center;
+            AppIcon { data: root.picture; size: 56px; }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            alignment: center;
+            spacing: 2px;
+            HorizontalLayout {
+                height: 40px;
+                spacing: 16px;
+                Words {
+                    text: root.name;
+                    overflow: elide;
+                    font-size: 32px;
+                    font-weight: root.focused ? 600 : 400;
+                    color: root.focused ? Look.ink : white;
+                }
+                if root.mark != "": VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: tag.preferred-width + 28px;
+                        height: 34px;
+                        border-radius: 17px;
+                        border-width: 2px;
+                        border-color: root.focused ? #0b0d1159 : #ffffff47;
+                        tag := Words {
+                            text: root.mark;
+                            font-size: 20px;
+                            color: root.focused ? Look.ink-soft : Look.soft;
+                        }
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+            }
+            if root.detail != "": Words {
+                height: 32px;
+                text: root.detail;
+                font-size: 24px;
+                color: root.focused ? Look.ink-soft : Look.dim;
+            }
+        }
+        // animation-tick draws frames only while a service starts or ends.
+        if root.busy: VerticalLayout {
+            alignment: center;
+            Image {
+                width: 28px;
+                height: 28px;
+                source: @image-url("spinner.svg");
+                colorize: root.state-color;
+                transform-rotation: mod(animation-tick(), 900ms) / 900ms * 360deg;
+            }
+        }
+        if root.state != "": Words {
+            text: root.state;
+            font-size: 24px;
+            color: root.state-color;
+        }
+        VerticalLayout {
+            alignment: center;
+            @children
+        }
+    }
+}
+
+export component ServiceRow inherits Row {
+    in property <Service> data;
+    picture: root.data.required ? {
+        logo: @image-url("anvil.svg"),
+        has-logo: true,
+        whole: true,
+        face: #16181c,
+        letter: "",
+    } : root.data.picture;
+    name: root.data.name;
+    mark: root.data.root ? "Root" : "";
+    detail: root.data.required ? "Required by TizenForge" : "";
+    state: root.data.state;
+    busy: root.data.busy;
+    state-color: root.data.warn ? (root.focused ? #a33a0c : #ffa27c) : (root.focused ? Look.ink-soft : Look.dim);
+    Switch {
+        checked: root.data.on;
+        focused: root.focused;
+        locked: root.data.required;
+    }
+}
+
+export component AppRow inherits Row {
+    in property <App> data;
+    picture: root.data.picture;
+    name: root.data.name;
+    if root.data.current: Path {
+        width: 34px;
+        height: 34px;
+        viewbox-width: 24;
+        viewbox-height: 24;
+        stroke: root.focused ? Look.ink : Look.accent;
+        stroke-width: 4px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        commands: "M4 12.5 L9.5 18 L20 6.5";
+    }
+}

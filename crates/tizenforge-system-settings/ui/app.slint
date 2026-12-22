@@ -1,0 +1,323 @@
+import { Look, Words, Layer, AppIcon, ServiceRow, AppRow, Picture, Service, App } from "parts.slint";
+export { Picture, Service, App }
+
+export component AppWindow inherits Window {
+    width: 1920px;
+    height: 1080px;
+    title: "TizenForge";
+    background: Look.back;
+    forward-focus: keys;
+
+    in property <string> home-name;
+    in property <Picture> home-picture;
+    in property <bool> home-focused;
+    in property <bool> clock-focused;
+    in property <string> clock-name;
+    in property <string> clock-note;
+    in property <[Service]> services;
+    in property <int> index;
+    in property <int> top-row;
+    // The text in the place of the list.
+    in property <string> note;
+    in property <string> problem;
+
+    in property <bool> choosing;
+    // The list has the time servers and not the apps.
+    in property <bool> choosing-time;
+    in property <bool> typing;
+    in-out property <string> server-text;
+    in property <string> server-hint;
+    in property <[App]> apps;
+    in property <int> app-index;
+    in property <length> apps-scroll;
+    in property <length> apps-height;
+    // A long press of Home opens Samsung Home.
+    in property <bool> hold;
+
+    callback key(string, bool);
+    callback server(string);
+    changed typing => {
+        if (!root.typing) {
+            keys.focus();
+        }
+    }
+
+    Layer {
+        shown: !root.choosing;
+        Image {
+            x: Look.margin;
+            y: 60px;
+            width: 52px;
+            height: 52px;
+            source: @image-url("tizenforge.svg");
+        }
+        Words {
+            x: Look.margin + 72px;
+            y: 58px;
+            height: 56px;
+            text: "TizenForge";
+            font-size: 44px;
+            font-weight: 600;
+        }
+        Words {
+            x: root.width - Look.margin - self.width;
+            y: 58px;
+            height: 56px;
+            text: "Startup";
+            font-size: 30px;
+            font-weight: 600;
+        }
+
+        Words {
+            x: Look.margin;
+            y: 218px;
+            height: 36px;
+            text: "Opens on the screen";
+            font-size: 28px;
+            color: Look.dim;
+        }
+        // The ring lies outside the card.
+        Rectangle {
+            property <length> ring: root.home-focused ? 6px : 2px;
+            x: Look.margin - self.ring;
+            y: 284px - self.ring;
+            width: 690px + 2 * self.ring;
+            height: 388px + 2 * self.ring;
+            border-radius: 30px + self.ring;
+            background: root.home-focused ? white : #ffffff2e;
+            Rectangle {
+                width: 690px;
+                height: 388px;
+                border-radius: 30px;
+                background: Look.panel;
+                if root.home-name != "": AppIcon {
+                    data: root.home-picture;
+                    size: 148px;
+                }
+            }
+        }
+        Words {
+            x: Look.margin;
+            y: 706px;
+            width: 690px;
+            height: 50px;
+            text: root.home-name;
+            overflow: elide;
+            font-size: 40px;
+            font-weight: 600;
+        }
+        Words {
+            x: Look.margin;
+            y: 762px;
+            height: 36px;
+            text: "Your Home app";
+            font-size: 26px;
+            color: Look.soft;
+        }
+        Rectangle {
+            x: Look.margin - 28px;
+            y: 822px;
+            width: 690px + 56px;
+            height: 108px;
+            border-radius: 28px;
+            background: root.clock-focused ? white : transparent;
+        }
+        Words {
+            x: Look.margin;
+            y: 838px;
+            width: 690px;
+            height: 38px;
+            text: root.clock-name;
+            overflow: elide;
+            font-size: 30px;
+            font-weight: 600;
+            color: root.clock-focused ? Look.ink : white;
+        }
+        Words {
+            x: Look.margin;
+            y: 880px;
+            height: 36px;
+            text: root.clock-note;
+            font-size: 26px;
+            color: root.clock-focused ? Look.ink-soft : Look.soft;
+        }
+
+        Words {
+            x: Look.right + 28px;
+            y: 218px;
+            height: 36px;
+            text: "Starts in the background";
+            font-size: 28px;
+            color: Look.dim;
+        }
+        Words {
+            x: Look.right + 28px;
+            y: 268px + root.services.length * Look.pitch;
+            height: Look.pitch;
+            text: root.note;
+            font-size: 28px;
+            color: Look.soft;
+        }
+        Rectangle {
+            x: Look.right;
+            y: 268px;
+            width: Look.right-width;
+            height: 8 * Look.pitch;
+            clip: true;
+            Rectangle {
+                y: -root.top-row * Look.pitch;
+                height: root.services.length * Look.pitch;
+                animate y { duration: Look.scroll; easing: ease-out; }
+                for service[i] in root.services: ServiceRow {
+                    y: i * Look.pitch;
+                    data: service;
+                    focused: i == root.index && !root.home-focused && !root.clock-focused;
+                }
+            }
+        }
+    }
+
+    Layer {
+        shown: root.choosing && !root.typing;
+        VerticalLayout {
+            x: Look.margin;
+            width: 690px;
+            alignment: center;
+            spacing: 24px;
+            Words {
+                text: root.choosing-time ? "Which server\nsets the clock?" : "Which app is\nyour Home app?";
+                font-size: 54px;
+                font-weight: 600;
+            }
+            Words {
+                text: root.choosing-time ? "TizenForge gets the time from it\nover the internet." : "It opens when the TV turns on\nand when you press Home.";
+                wrap: word-wrap;
+                font-size: 28px;
+                color: Look.soft;
+            }
+            if root.hold && !root.choosing-time: Words {
+                text: "To open Samsung Home at any time,\nhold Home for 3 seconds.";
+                wrap: word-wrap;
+                font-size: 28px;
+                color: Look.soft;
+            }
+        }
+        Rectangle {
+            x: Look.right;
+            width: Look.right-width;
+            height: 100%;
+            clip: true;
+            Rectangle {
+                y: 160px - root.apps-scroll;
+                height: root.apps-height;
+                animate y { duration: Look.scroll; easing: ease-out; }
+                for app[i] in root.apps: Rectangle {
+                    y: app.y;
+                    height: Look.pitch;
+                    if app.first-other: Words {
+                        x: 28px;
+                        y: -46px;
+                        height: 36px;
+                        text: "Other apps";
+                        font-size: 28px;
+                        color: Look.dim;
+                    }
+                    AppRow {
+                        data: app;
+                        focused: i == root.app-index;
+                    }
+                }
+            }
+            Rectangle {
+                y: 0;
+                height: 190px;
+                visible: root.apps-scroll > 0px;
+                background: @linear-gradient(180deg, #0d0f13 40%, #0d0f1300 100%);
+            }
+            Rectangle {
+                y: parent.height - self.height;
+                height: 190px;
+                visible: root.apps-height - root.apps-scroll > 860px;
+                background: @linear-gradient(0deg, #0d0f13 40%, #0d0f1300 100%);
+            }
+        }
+    }
+
+    if root.typing: FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) {
+                root.key(event.text, event.repeat);
+                return accept;
+            }
+            reject
+        }
+        Words {
+            x: Look.margin;
+            y: 160px;
+            text: "Enter a time server";
+            font-size: 54px;
+            font-weight: 600;
+        }
+        Words {
+            x: Look.margin;
+            y: 244px;
+            text: "A host name or an IP address, for example time.example.com";
+            font-size: 28px;
+            color: Look.soft;
+        }
+        Rectangle {
+            x: Look.margin;
+            y: 312px;
+            width: 1100px;
+            height: 84px;
+            border-radius: 20px;
+            background: Look.panel;
+            border-width: 4px;
+            border-color: white;
+            TextInput {
+                x: 28px;
+                width: parent.width - 56px;
+                text <=> root.server-text;
+                font-family: Look.font;
+                font-size: 32px;
+                color: white;
+                single-line: true;
+                vertical-alignment: center;
+                accepted => {
+                    root.server(self.text);
+                }
+                init => {
+                    // Slint limits the offset to the end of the text.
+                    self.set-selection-offsets(1000000, 1000000);
+                    self.focus();
+                }
+            }
+        }
+        Words {
+            x: Look.margin;
+            y: 420px;
+            text: root.server-hint;
+            font-size: 26px;
+            color: #ffa27c;
+        }
+    }
+
+    Words {
+        x: Look.margin;
+        y: 946px;
+        width: 690px;
+        visible: !root.choosing;
+        vertical-alignment: top;
+        wrap: word-wrap;
+        text: root.problem;
+        font-size: 26px;
+        color: #ffa27c;
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            root.key(event.text, event.repeat);
+            accept
+        }
+    }
+}
