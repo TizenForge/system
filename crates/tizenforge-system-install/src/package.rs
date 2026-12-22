@@ -82,8 +82,10 @@ fn run(mut command: Command, id: &str, silence: Duration, progress: &mut dyn FnM
 }
 
 /// The lines of pkgcmd, for example `__return_cb req_id[1] pkg_type[tpk] pkgid[a.b] key[end] val[ok]`.
+/// The lines for one app start with `__app_return_cb` and also have `appid[a.b.svc]`.
 /// pkgcmd also prints the lines of other packages that change at the same time.
 struct Report<'a> {
+    /// The app ID for a change of one app, and the package ID for all other changes.
     id: &'a str,
     end: Option<String>,
     error: Option<String>,
@@ -99,7 +101,7 @@ impl<'a> Report<'a> {
             let rest = &line[line.find(name)? + name.len()..];
             Some(&rest[..rest.find(']')?])
         };
-        if field(" pkgid[")? != self.id {
+        if field(" appid[").or_else(|| field(" pkgid["))? != self.id {
             return None;
         }
         let (key, value) = (field(" key[")?, field(" val[")?);
@@ -147,6 +149,19 @@ mod tests {
         report.read("__return_cb req_id[1] pkg_type[tpk] pkgid[a.b] key[end] val[ok]");
         report.read("__return_cb req_id[1] pkg_type[tpk] pkgid[a.c] key[end] val[fail]");
         assert_eq!(report.result(true), Ok(()));
+    }
+
+    #[test]
+    fn the_result_of_an_app_has_the_app_id() {
+        let line = |app: &str, end: &str| format!("__app_return_cb req_id[1] pkg_type[app] pkgid[a] appid[{app}] {end}");
+        let mut report = Report::new("a.svc");
+        report.read(&line("a.svc", "key[start] val[disable_app]"));
+        report.read(&line("a.svc", "key[end] val[ok]"));
+        report.read(&line("a.other", "key[end] val[fail]"));
+        assert_eq!(report.result(true), Ok(()));
+        let mut report = Report::new("a.svc");
+        report.read(&line("a.other", "key[end] val[ok]"));
+        assert!(report.result(true).is_err());
     }
 
     #[test]
