@@ -10,6 +10,10 @@ The package also has Startup, which is the Home app of the TV. At the first star
 
 The third part is the TizenForge app. Its Startup page selects the Home app and turns the services on and off that start with the TV.
 
+![The Startup page. On the left are the Home app and the time server. On the right are three services that start with the TV, each with a switch](docs/app.jpg)
+
+*The picture shows example data. App names belong to their owners.*
+
 To install it, run `tizenforge setup`. The [setup guide](https://tizenforge.github.io/setup.html) shows the steps.
 
 

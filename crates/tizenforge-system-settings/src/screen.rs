@@ -141,9 +141,9 @@ fn order(apps: &[App], current: Option<&str>, launcher: &str) -> (Vec<App>, usiz
 fn clock(servers: &[String], last: Option<&TimeSync>) -> (String, &'static str) {
     let Some(first) = servers.first() else { return ("No time server".into(), "Nothing corrects the clock") };
     match last {
-        Some(TimeSync { server, result: Ok(_), .. }) => (server.clone(), "Sets the clock"),
-        Some(TimeSync { result: Err(_), .. }) => (first.clone(), "Time server, no answer yet"),
-        None => (first.clone(), "Sets the clock"),
+        Some(TimeSync { server, result: Ok(_), .. }) => (server.clone(), "Time server"),
+        Some(TimeSync { result: Err(_), .. }) => (first.clone(), "No answer yet"),
+        None => (first.clone(), "Time server"),
     }
 }
 
@@ -543,9 +543,9 @@ mod tests {
         let servers = ["a.example.com".to_string(), "b.example.com".into()];
         let sync = |result| TimeSync { at: 1, server: "b.example.com".into(), result };
         assert_eq!(clock(&[], None).0, "No time server");
-        assert_eq!(clock(&servers, None), ("a.example.com".into(), "Sets the clock"));
-        assert_eq!(clock(&servers, Some(&sync(Ok(5)))), ("b.example.com".into(), "Sets the clock"));
-        assert_eq!(clock(&servers, Some(&sync(Err("timed out".into())))), ("a.example.com".into(), "Time server, no answer yet"));
+        assert_eq!(clock(&servers, None), ("a.example.com".into(), "Time server"));
+        assert_eq!(clock(&servers, Some(&sync(Ok(5)))), ("b.example.com".into(), "Time server"));
+        assert_eq!(clock(&servers, Some(&sync(Err("timed out".into())))), ("a.example.com".into(), "No answer yet"));
     }
 
     #[test]

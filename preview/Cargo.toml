@@ -19,6 +19,7 @@ log = "0.4"
 
 [build-dependencies]
 slint-build = "=1.19.1"
+tizenforge-ui = { git = "https://github.com/TizenForge/platform.git" }
 
 [profile.dev]
 debug = 0

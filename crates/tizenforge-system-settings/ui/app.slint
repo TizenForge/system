@@ -1,11 +1,12 @@
-import { Look, Words, Layer, AppIcon, ServiceRow, AppRow, Picture, Service, App } from "parts.slint";
+import { Theme, Picture, Label, Layer, Badge, Chevron, Clock, Field, Spinner } from "@tizenforge";
+import { Place, ServiceRow, AppRow, Service, App } from "parts.slint";
 export { Picture, Service, App }
 
 export component AppWindow inherits Window {
     width: 1920px;
     height: 1080px;
     title: "TizenForge";
-    background: Look.back;
+    background: Theme.back;
     forward-focus: keys;
 
     in property <string> home-name;
@@ -20,6 +21,8 @@ export component AppWindow inherits Window {
     // The text in the place of the list.
     in property <string> note;
     in property <string> problem;
+    // TizenForge System gave no state yet.
+    property <bool> waiting: root.home-name == "" && root.services.length == 0;
 
     in property <bool> choosing;
     // The list has the time servers and not the apps.
@@ -45,182 +48,215 @@ export component AppWindow inherits Window {
     Layer {
         shown: !root.choosing;
         Image {
-            x: Look.margin;
+            x: Theme.margin;
             y: 60px;
             width: 52px;
             height: 52px;
             source: @image-url("tizenforge.svg");
         }
-        Words {
-            x: Look.margin + 72px;
+        Label {
+            x: Theme.margin + 72px;
             y: 58px;
             height: 56px;
             text: "TizenForge";
-            font-size: 44px;
+            font-size: Theme.title;
             font-weight: 600;
         }
-        Words {
-            x: root.width - Look.margin - self.width;
+        Label {
+            x: root.width - Theme.margin - self.width;
             y: 58px;
             height: 56px;
             text: "Startup";
-            font-size: 30px;
+            font-size: Theme.body;
             font-weight: 600;
         }
 
-        Words {
-            x: Look.margin;
-            y: 218px;
-            height: 36px;
-            text: "Opens on the screen";
-            font-size: 28px;
-            color: Look.dim;
-        }
-        // The ring lies outside the card.
-        Rectangle {
-            property <length> ring: root.home-focused ? 6px : 2px;
-            x: Look.margin - self.ring;
-            y: 284px - self.ring;
-            width: 690px + 2 * self.ring;
-            height: 388px + 2 * self.ring;
-            border-radius: 30px + self.ring;
-            background: root.home-focused ? white : #ffffff2e;
+        if !root.waiting: Rectangle {
+            Label {
+                x: Theme.margin;
+                y: 218px;
+                height: 36px;
+                text: "Opens on the screen";
+                color: Theme.dim;
+            }
+            // The arrow of a button tells that OK opens a choice. The ring lies outside the card.
             Rectangle {
+                property <length> ring: root.home-focused ? 6px : 2px;
+                x: Theme.margin - self.ring;
+                y: 268px - self.ring;
+                width: 690px + 2 * self.ring;
+                height: 416px + 2 * self.ring;
+                border-radius: Theme.panel-radius + self.ring;
+                background: root.home-focused ? Theme.focus-fill : Theme.line;
+                Rectangle {
+                    width: 690px;
+                    height: 416px;
+                    border-radius: Theme.panel-radius;
+                    background: Theme.panel;
+                    Badge {
+                        y: 70px;
+                        data: root.home-picture;
+                        size: 148px;
+                    }
+                    Label {
+                        x: 32px;
+                        y: 282px;
+                        width: parent.width - 120px;
+                        height: 54px;
+                        text: root.home-name;
+                        overflow: elide;
+                        font-size: Theme.title;
+                        font-weight: 600;
+                    }
+                    Label {
+                        x: 32px;
+                        y: 340px;
+                        height: 36px;
+                        text: "Your Home app";
+                        font-size: Theme.note;
+                        color: Theme.soft;
+                    }
+                    Chevron {
+                        x: parent.width - 32px - self.width;
+                        y: 296px;
+                        width: 28px;
+                        height: 28px;
+                    }
+                }
+            }
+            Label {
+                x: Theme.margin;
+                y: 722px;
+                height: 36px;
+                text: "Sets the clock";
+                color: Theme.dim;
+            }
+            Rectangle {
+                x: Theme.margin;
+                y: 772px;
                 width: 690px;
-                height: 388px;
-                border-radius: 30px;
-                background: Look.panel;
-                if root.home-name != "": AppIcon {
-                    data: root.home-picture;
-                    size: 148px;
+                height: 108px;
+                border-radius: Theme.panel-radius;
+                border-width: root.clock-focused ? 0px : 2px;
+                border-color: Theme.line;
+                background: root.clock-focused ? Theme.focus-fill : Theme.panel;
+                Clock {
+                    x: 32px;
+                    width: 44px;
+                    height: 44px;
+                    ink: root.clock-focused ? Theme.ink : Theme.text;
+                }
+                Label {
+                    x: 104px;
+                    y: 16px;
+                    width: parent.width - 192px;
+                    height: 40px;
+                    text: root.clock-name;
+                    overflow: elide;
+                    font-weight: 600;
+                    color: root.clock-focused ? Theme.ink : Theme.text;
+                }
+                Label {
+                    x: 104px;
+                    y: 56px;
+                    height: 34px;
+                    text: root.clock-note;
+                    font-size: Theme.note;
+                    color: root.clock-focused ? Theme.ink-soft : Theme.soft;
+                }
+                Chevron {
+                    x: parent.width - 32px - self.width;
+                    width: 28px;
+                    height: 28px;
+                    ink: root.clock-focused ? Theme.ink : Theme.text;
                 }
             }
-        }
-        Words {
-            x: Look.margin;
-            y: 706px;
-            width: 690px;
-            height: 50px;
-            text: root.home-name;
-            overflow: elide;
-            font-size: 40px;
-            font-weight: 600;
-        }
-        Words {
-            x: Look.margin;
-            y: 762px;
-            height: 36px;
-            text: "Your Home app";
-            font-size: 26px;
-            color: Look.soft;
-        }
-        Rectangle {
-            x: Look.margin - 28px;
-            y: 822px;
-            width: 690px + 56px;
-            height: 108px;
-            border-radius: 28px;
-            background: root.clock-focused ? white : transparent;
-        }
-        Words {
-            x: Look.margin;
-            y: 838px;
-            width: 690px;
-            height: 38px;
-            text: root.clock-name;
-            overflow: elide;
-            font-size: 30px;
-            font-weight: 600;
-            color: root.clock-focused ? Look.ink : white;
-        }
-        Words {
-            x: Look.margin;
-            y: 880px;
-            height: 36px;
-            text: root.clock-note;
-            font-size: 26px;
-            color: root.clock-focused ? Look.ink-soft : Look.soft;
-        }
 
-        Words {
-            x: Look.right + 28px;
-            y: 218px;
-            height: 36px;
-            text: "Starts in the background";
-            font-size: 28px;
-            color: Look.dim;
-        }
-        Words {
-            x: Look.right + 28px;
-            y: 268px + root.services.length * Look.pitch;
-            height: Look.pitch;
-            text: root.note;
-            font-size: 28px;
-            color: Look.soft;
-        }
-        Rectangle {
-            x: Look.right;
-            y: 268px;
-            width: Look.right-width;
-            height: 8 * Look.pitch;
-            clip: true;
+            Label {
+                x: Place.right + 28px;
+                y: 218px;
+                height: 36px;
+                text: "Starts in the background";
+                color: Theme.dim;
+            }
+            Label {
+                x: Place.right + 28px;
+                y: 268px + root.services.length * Theme.row-pitch;
+                height: Theme.row-pitch;
+                text: root.note;
+                color: Theme.soft;
+            }
             Rectangle {
-                y: -root.top-row * Look.pitch;
-                height: root.services.length * Look.pitch;
-                animate y { duration: Look.scroll; easing: ease-out; }
-                for service[i] in root.services: ServiceRow {
-                    y: i * Look.pitch;
-                    data: service;
-                    focused: i == root.index && !root.home-focused && !root.clock-focused;
+                x: Place.right;
+                y: 268px;
+                width: Place.right-width;
+                height: 8 * Theme.row-pitch;
+                clip: true;
+                Rectangle {
+                    y: -root.top-row * Theme.row-pitch;
+                    height: root.services.length * Theme.row-pitch;
+                    animate y { duration: Theme.scroll; easing: ease-out; }
+                    for service[i] in root.services: ServiceRow {
+                        y: i * Theme.row-pitch;
+                        data: service;
+                        focused: i == root.index && !root.home-focused && !root.clock-focused;
+                    }
                 }
             }
+        }
+        if root.waiting && root.problem == "": Spinner {
+            width: 56px;
+            height: 56px;
+        }
+        if root.waiting && root.problem != "": Label {
+            text: root.problem;
+            font-size: Theme.lead;
+            font-weight: 600;
         }
     }
 
     Layer {
         shown: root.choosing && !root.typing;
         VerticalLayout {
-            x: Look.margin;
+            x: Theme.margin;
+            y: 164px;
             width: 690px;
-            alignment: center;
+            alignment: start;
             spacing: 24px;
-            Words {
+            Label {
                 text: root.choosing-time ? "Which server\nsets the clock?" : "Which app is\nyour Home app?";
-                font-size: 54px;
+                font-size: Theme.title;
                 font-weight: 600;
             }
-            Words {
+            Label {
                 text: root.choosing-time ? "TizenForge gets the time from it\nover the internet." : "It opens when the TV turns on\nand when you press Home.";
                 wrap: word-wrap;
-                font-size: 28px;
-                color: Look.soft;
+                    color: Theme.soft;
             }
-            if root.hold && !root.choosing-time: Words {
+            if root.hold && !root.choosing-time: Label {
                 text: "To open Samsung Home at any time,\nhold Home for 3 seconds.";
                 wrap: word-wrap;
-                font-size: 28px;
-                color: Look.soft;
+                    color: Theme.soft;
             }
         }
         Rectangle {
-            x: Look.right;
-            width: Look.right-width;
+            x: Place.right;
+            width: Place.right-width;
             height: 100%;
             clip: true;
             Rectangle {
                 y: 160px - root.apps-scroll;
                 height: root.apps-height;
-                animate y { duration: Look.scroll; easing: ease-out; }
+                animate y { duration: Theme.scroll; easing: ease-out; }
                 for app[i] in root.apps: Rectangle {
                     y: app.y;
-                    height: Look.pitch;
-                    if app.first-other: Words {
+                    height: Theme.row-pitch;
+                    if app.first-other: Label {
                         x: 28px;
                         y: -46px;
                         height: 36px;
                         text: "Other apps";
-                        font-size: 28px;
-                        color: Look.dim;
+                                    color: Theme.dim;
                     }
                     AppRow {
                         data: app;
@@ -232,13 +268,13 @@ export component AppWindow inherits Window {
                 y: 0;
                 height: 190px;
                 visible: root.apps-scroll > 0px;
-                background: @linear-gradient(180deg, #0d0f13 40%, #0d0f1300 100%);
+                background: @linear-gradient(180deg, Theme.back 40%, Theme.back.with-alpha(0) 100%);
             }
             Rectangle {
                 y: parent.height - self.height;
                 height: 190px;
                 visible: root.apps-height - root.apps-scroll > 860px;
-                background: @linear-gradient(0deg, #0d0f13 40%, #0d0f1300 100%);
+                background: @linear-gradient(0deg, Theme.back 40%, Theme.back.with-alpha(0) 100%);
             }
         }
     }
@@ -251,67 +287,45 @@ export component AppWindow inherits Window {
             }
             reject
         }
-        Words {
-            x: Look.margin;
+        Label {
+            x: Theme.margin;
             y: 160px;
             text: "Enter a time server";
-            font-size: 54px;
+            font-size: Theme.title;
             font-weight: 600;
         }
-        Words {
-            x: Look.margin;
+        Label {
+            x: Theme.margin;
             y: 244px;
             text: "A host name or an IP address, for example time.example.com";
-            font-size: 28px;
-            color: Look.soft;
+            color: Theme.soft;
         }
-        Rectangle {
-            x: Look.margin;
+        Field {
+            x: Theme.margin;
             y: 312px;
             width: 1100px;
-            height: 84px;
-            border-radius: 20px;
-            background: Look.panel;
-            border-width: 4px;
-            border-color: white;
-            TextInput {
-                x: 28px;
-                width: parent.width - 56px;
-                text <=> root.server-text;
-                font-family: Look.font;
-                font-size: 32px;
-                color: white;
-                single-line: true;
-                vertical-alignment: center;
-                accepted => {
-                    root.server(self.text);
-                }
-                init => {
-                    // Slint limits the offset to the end of the text.
-                    self.set-selection-offsets(1000000, 1000000);
-                    self.focus();
-                }
-            }
+            text <=> root.server-text;
+            accepted(text) => { root.server(text); }
         }
-        Words {
-            x: Look.margin;
+        Label {
+            x: Theme.margin;
             y: 420px;
             text: root.server-hint;
-            font-size: 26px;
-            color: #ffa27c;
+            font-size: Theme.note;
+            color: Theme.accent;
         }
     }
 
-    Words {
-        x: Look.margin;
+    Label {
+        x: Theme.margin;
         y: 946px;
         width: 690px;
-        visible: !root.choosing;
+        visible: !root.choosing && !root.waiting;
         vertical-alignment: top;
         wrap: word-wrap;
         text: root.problem;
-        font-size: 26px;
-        color: #ffa27c;
+        font-size: Theme.note;
+        color: Theme.accent;
     }
 
     keys := FocusScope {
