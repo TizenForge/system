@@ -44,10 +44,6 @@ for id in org.tfprobe.system org.tfprobe.checks org.tfprobe.launcher; do
     marker="app: exit code 0"
     if [[ $id == org.tfprobe.system ]]; then
         marker="system: ready"
-    else
-        # The first worker bootstraps a root session through the TV's own sdbd.
-        # An open tizenforge connection makes that bootstrap fail, so wait without one.
-        sleep 12
     fi
     report=$(tizenforge exec --root "for i in \$(seq 50); do grep -qE 'system: ready|app: exit code' $log 2>/dev/null && break; sleep 1; done; tail -20 $log")
     printf '%s\n' "$report"

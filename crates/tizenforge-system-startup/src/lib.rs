@@ -72,7 +72,7 @@ fn main(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
     let dir = app.directory_info().data;
     let package = app.package_id().to_string();
     let id = app.application_id().to_string();
-    let keys = format!("{package}.keys");
+    let keys = format!("{package}.root.keys");
     let default = shared::default_home(&package);
     let runtime = runtime_folder();
     let attempts = runtime.as_ref().map(|folder| folder.join(format!("{id}.attempts")));

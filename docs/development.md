@@ -4,8 +4,8 @@ This page is for work on the service. The [README](../README.md) describes the u
 
 ## Workspace
 
-The virtual workspace builds five TV libraries. `nativeApp` of loader selects each by Cargo
-package name. The service uses the protocol, install and DRM crates. The test probes
+The virtual workspace builds six TV libraries and the library of the test probes. `nativeApp` of loader selects each by Cargo
+package name. The service uses the protocol, install and home crates. The root helpers also use the DRM crate. The test probes
 use the public client and the DRM crate.
 
 | Directory | Purpose |
@@ -13,7 +13,7 @@ use the public client and the DRM crate.
 | `crates/tizenforge-system-service` | Owner service, Home worker and the installer without root |
 | `crates/tizenforge-system-home` | The Home settings of the TV, with a check and an undo |
 | `crates/tizenforge-system-home-control` | The library that changes Home as the SDK user |
-| `crates/tizenforge-system-root` | The workers with more rights: installer, services, clock, Home key, USB, reaper and DRM service |
+| `crates/tizenforge-system-root` | The workers with more rights: Home, installer, services, clock, Home key, USB, reaper and DRM service |
 | `crates/tizenforge-system-core` | What the owner service and the workers share: IDs, requests and files. It needs no root |
 | `crates/tizenforge-system-install` | Installation of Android apps, without Tizen calls |
 | `crates/tizenforge-system-confirm` | Dialog that asks the user before an installation, a removal, a disable, a new Home app and a change of an option or a service |
@@ -39,7 +39,8 @@ Use `-p tizenforge-system-probes` to build the probe library separately.
   service uses the `appmanager.launch` privilege to request an AppControl reply.
   Each worker checks the caller ID supplied by Tizen. Only the
   owner service of System can request a change. The service names the new
-  Home app, and it takes that name from the sender of the request.
+  Home app: the sender for `home.launcher`, and the app in the field `app` for `home.app`.
+- `<prefix>.system.install-user` runs as the owner. It installs and removes Android apps over SDB when there is no root.
 - `<prefix>.system.root.install` runs as root. It installs, removes, disables and enables Android apps.
 - `<prefix>.system.root.drm` runs with the user and the groups of the web browser of the TV, because
   the content decryption modules need them. A client starts it, and it ends after 10 minutes without a session.
@@ -86,13 +87,13 @@ mapfile -t packages < <(nix build .#test-service .#probe .#launcher-probe --no-l
 tizenforge lock -- ./tests/tv/check.sh "${packages[@]}"
 ```
 
-The package `test-service` sets `checkWorker = true`, which also hides its TizenForge app. Only this test uses the argument. The worker of that
+The package `test-service` sets `checkWorker = true`, which also hides its TizenForge app. Only the TV tests use the argument. The worker of that
 package changes no Home setting, and the service always uses the worker, also when Startup is the Home app.
 The runner requires unused package IDs and removes the three temporary
 packages on exit. None requests autostart or restart. The probes check the
-test service's `simulated` version before sending Home commands. The runner
-holds no SDB connection for 12 seconds after it starts each probe, so that the
-first worker can bootstrap its root session.
+test service's `simulated` version before sending Home commands. The Home
+worker of the test runs in the owner context and only simulates each change, so it
+needs no root and no SDB connection.
 
 - `org.tfprobe.checks` checks status, `time.get`, `options.get` and `services.get`, and queries the real Home snapshot.
   Its request to switch Home must select itself.

@@ -4,7 +4,7 @@
 
 Choose your Home app and the services that start with your Samsung TV. System is part of the full setup. You can install [Android apps](https://github.com/TizenForge/tizenforge#install-an-android-app) or [Launcher alone](https://github.com/TizenForge/launcher) without it.
 
-![The TizenForge app shows Launcher as Your Home app and switches for System Services, Firewall and SSH under Startup.](docs/app.jpg)
+![The TizenForge app shows Launcher as Your Home app. Beside it are two rows for System, one of them with the mark Root, and rows for Firewall and SSH.](docs/app.jpg)
 
 *The picture shows example data. App names belong to their owners.*
 
@@ -17,10 +17,10 @@ tizenforge check --root
 tizenforge setup
 ```
 
-Review the selected packages before confirming. Setup installs Launcher and a package with three parts.
+Review the selected packages before confirming. Setup installs Launcher, System and the [root helpers](#root-helpers) of System. System has three parts.
 
 - **Startup** becomes the TV’s Home app. It opens Launcher by default. When you press Home, it opens the app you selected.
-- **System** handles requests to change Home and install Android apps. It also supplies DRM modules and sets the clock.
+- **System** handles requests to change Home and install Android apps. With the root helpers, it also sets the clock and lets Android apps play protected video.
 - **TizenForge** is the settings screen. Choose **Your Home app** or switch individual services on and off under **Startup**.
 
 Samsung Home stays installed. The standalone Launcher does not need these services. See [compatibility and test coverage](https://github.com/TizenForge/tizenforge/blob/main/docs/compatibility.md) before relying on a particular model.
@@ -33,7 +33,7 @@ On the PC that ran setup, use the saved setup record to undo its changes.
 tizenforge setup --remove
 ```
 
-This makes Samsung Home the Home app again. Packages you already had stay installed. If Firewall was on, restart the TV to clear its active rules. The [removal guide](https://github.com/TizenForge/tizenforge/blob/main/docs/setup.md#remove-tizenforge) covers other cases.
+This makes Samsung Home the Home app again. Packages you already had stay installed. This also deletes the active rules of Firewall. The [removal guide](https://github.com/TizenForge/tizenforge/blob/main/docs/setup.md#remove-tizenforge) covers other cases.
 
 ## Package
 
@@ -42,7 +42,7 @@ Run `nix build` for `result/io.github.tizenforge.system.tpk`. A site can use
 another prefix, here `org.example.system`. The argument `home` names the default Home app of the site,
 which is `<prefix>.launcher` without it. `installers` lists more apps that can install Android apps.
 `autostart = false` gives a package whose services do not start at boot. The argument
-`checkWorker` is only for the smoke test, see [Development](docs/development.md). The service and its clients can have different
+`checkWorker` is only for the TV tests, see [Development](docs/development.md). The service and its clients can have different
 certificates. The service entries of the production package share one Rust library, and the
 dialog app, the TizenForge app and Startup have their own libraries.
 [Development](docs/development.md) describes the entries. The NTP servers are a setting

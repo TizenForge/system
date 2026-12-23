@@ -27,7 +27,7 @@ first frame or auto-submit a pending change on reconnect.
 | `Close` (`app.close`, `close_app`) | Launcher and the Home app | `closing`: the app ID in `app` | `denied`, `invalid`, `not-running`, `no-root`, `unavailable` |
 | `InstallRequest::Install` (`install.apk`) | Launcher, `installers`, an Android app that updates itself | `install`: the state of the new job | `invalid`, `denied`, `busy`, `unavailable` |
 | `InstallRequest::Remove`, `Disable` (`install.remove`, `install.disable`) | Launcher and `installers` | `install`: the state of the new job | `invalid`, `denied`, `busy`, `home`, `no-root`, `unavailable` |
-| `InstallRequest::Enable` (`install.enable`) | Launcher and `installers` | `install`: the state of the new job | `invalid`, `denied`, `busy`, `unavailable` |
+| `InstallRequest::Enable` (`install.enable`) | Launcher and `installers` | `install`: the state of the new job | `invalid`, `denied`, `busy`, `no-root`, `unavailable` |
 | `InstallRequest::Status` (`install.status`) | Launcher, `installers`, Android apps | `install`: the state of the present or last job | `denied` |
 | `InstallRequest::Cancel` (`install.cancel`) | Launcher, `installers`, Android apps | `install`: the state of the job | `invalid`, `denied`, `unavailable` |
 | Another `op` | Each app | `error` | `unsupported` |
@@ -66,7 +66,7 @@ or without a valid `id` gets no reply. The reply has the same `id`. `result` is 
 [Android apps](android-apps.md) give the fields of the other operations.
 
 An app without this code can also be the Home app: `tizenforge home set <app ID>` selects it. When Startup is
-the Home app of the TV, `tizenforge home set` gives the choice to Startup.
+the Home app of the TV, `tizenforge home set --root <app ID>` gives the choice to Startup.
 
 ## Turn an option on or off
 
@@ -87,7 +87,7 @@ Cancel and Back. The settings of the TV itself are not here, because each app ca
 The request `services.set` has the app ID of a service in `app` and `true` or `false` in `on`. The reply to both requests has
 `result` `services` and the list in `services`. Each line is one service: the ID, `true` or `false` for on, `true` or `false`
 for running, `true` or `false` for root, `true` or `false` for required, `true` or `false` for a question before each turn off, the path of the icon, and the label, with a tab
-between them. The first line stands for all services of System. It is required, so a change of it gives `invalid`. The reply to a change comes before the service
+between them. The first line stands for the services of System. With the root helpers, the second line stands for their services. Both are required, so a change of them gives `invalid`. The reply to a change comes before the service
 starts or ends, so read the list again. [Services that the user turned off](services.md#services-that-the-user-turned-off)
 describes which services the list has.
 
@@ -125,4 +125,4 @@ The question is a bar of the crate `tizenforge-dialog` near the lower edge, and 
 Cancel, Back and a change to another app are a refusal. An installation, a removal or a disable waits 120 seconds for the answer.
 A Home change, a change of the NTP servers and a change of an option or a service wait 60 seconds. When the dialog does not run after 10 seconds, the service refuses. The client then gets the error `cancelled`, and nothing changed. Only one
 question or installation is open at a time, and another one gets `busy`. The service itself asks nothing
-when it selects Samsung Home after crashes. Allow 85 seconds for `home.launcher`, `home.app`, `options.set` and `services.set`.
+when it selects Samsung Home after crashes. Allow 100 seconds for `home.launcher` and `home.app`, and 85 seconds for `options.set` and `services.set`.

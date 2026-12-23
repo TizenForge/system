@@ -25,7 +25,7 @@ The root service `<prefix>.system.root.keys` opens the chosen Home app on the Ho
 
 ## A Home app that hangs
 
-AMD accepts a launch of an app that runs but does not answer. A launch result thus cannot show a Home app that hangs, and a start of Startup counts as good when AMD accepts the launch of the Home app. The way out is on the remote control: hold Home for 3 seconds. [A Home app that hangs](home.md#a-home-app-that-hangs) describes this.
+AMD accepts a launch of an app that runs but does not answer. A launch result thus cannot show a Home app that hangs, and a start of Startup counts as good when AMD accepts the launch of the Home app. With the root helpers, the way out is on the remote control: hold Home for 3 seconds. [A Home app that hangs](home.md#a-home-app-that-hangs) describes this.
 
 ## Start loop protection
 

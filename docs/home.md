@@ -16,7 +16,7 @@ the default Home app.
 
 `tizenforge home set <app ID>` is the only route from the host. It does not update `home-app`.
 Run `tizenforge home set com.samsung.tv.csfs` to return to Samsung Home without the service. When
-Startup is the Home app of the TV, `tizenforge home set` writes the choice of Startup
+Startup is the Home app of the TV, `tizenforge home set --root <app ID>` writes the choice of Startup
 through the root session. Use `tizenforge home set --tv com.samsung.tv.csfs` to remove Startup as
 the Home app of the TV.
 
@@ -31,7 +31,7 @@ When `HomeApp::current()` gives `<prefix>.system.startup`, the service never cha
 
 - `home.get` gives the app in `startup-home`, or the default Home app of the site when the file is
   missing or damaged.
-- `home.launcher` asks the user as before. Then the service writes `startup-home`. No root worker runs.
+- `home.launcher` asks the user as before. Then the service writes `startup-home`. No Home worker runs.
 - `home.samsung` writes Samsung Home. Startup then opens Samsung Home.
 - The removal and the disable of the chosen app give the error `home`, as for the Home app of the TV.
 
@@ -63,10 +63,11 @@ The worker without root runs in the owner context and does these steps:
 The owner keeps processing messages while a write is pending. Concurrent writes
 receive `busy`. The owner checks the worker every 100 ms. It replies to the
 client when the worker has exited, because Tizen can reject a new launch while
-the previous instance tears down. A worker that exits without a reply gives
-`unavailable`. With no worker exit after 15 seconds the service reports
+the previous instance tears down. When the root worker exits without a
+reply, the worker without root does the change. The client gets `unavailable` when
+that worker also gives no reply. With no worker exit after 15 seconds the service reports
 `timeout`, or the worker reply if it has one. The service cannot cancel a worker
-that runs. Allow 20 seconds for writes without a question in the UI and refresh Home after an error.
+that runs. Each worker has its own 15 seconds, so allow 35 seconds for writes without a question in the UI and refresh Home after an error.
 
 `sdbd` serves one host at a time. While tizenforge holds a connection, the worker without root and the start of a root session
 fail, and the write gives `unavailable`. An installation over SDB and a Home change over SDB wait for each other.
@@ -75,7 +76,7 @@ fail, and the write gives `unavailable`. An installation over SDB and a Home cha
 
 AMD accepts the launch of an app that runs but does not answer, for example an app that waits for
 itself. The launch result, the Home watch and the start count of Startup thus see no problem. When
-Startup is the Home app of the TV, hold Home on the remote control for 3 seconds. The Home key service
+Startup is the Home app of the TV and the TV has the root helpers, hold Home on the remote control for 3 seconds. The Home key service
 then opens Samsung Home and ends the chosen Home app with `SIGKILL`. The next Home press starts the
 chosen app again. The choice does not change, and the Home watch does not count this end: the key service writes the
 uptime to `home-escape` in the data folder of the owner service before the signal. The service reads the key state of
@@ -146,7 +147,7 @@ so a normal exit soon after the start counts too. An end does not count in stand
 starts the app again within three seconds. The service cannot
 detect a Home app that runs but shows no frame.
 
-After each change to Samsung Home, the service adds the Home app that the change replaced to the app bar
+With the root helpers, after each change to Samsung Home, the service adds the Home app that the change replaced to the app bar
 of Samsung Home. So the user can open it again while the TV has no network. The root worker runs
 the unchanged Samsung `app_launcher` with a fixed command, `app_launcher -s
 com.samsung.tv.home.media addToHomeType app addToHomeId <Home app>`. The owner

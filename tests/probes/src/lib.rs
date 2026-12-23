@@ -138,7 +138,13 @@ fn installation(app: &Application, client: &mut SystemClient) -> Result<(), Box<
     for visible in [false, true] {
         let package = package.clone();
         let request = if visible { InstallRequest::Enable { package } } else { InstallRequest::Disable { package } };
-        let state = finish(app, client, &request)?;
+        let state = match finish(app, client, &request) {
+            Err(e) if e.to_string() == "no-root" => {
+                log::info!("probe: no disable and enable without the root helpers");
+                break;
+            }
+            state => state?,
+        };
         let found = ApplicationManager::installed_application(&state.package)?.is_some();
         log::info!("probe: {state:?}, visible {found}");
         if state.phase != Phase::Done || found != visible {

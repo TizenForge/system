@@ -1,7 +1,7 @@
 # Services and workers
 
-Two services of the package run all the time. The owner service `<prefix>.system` answers the requests of the apps and
-starts the workers. The [Home key service](#the-home-key) holds the remote controls. Each service has two processes,
+The owner service `<prefix>.system` runs all the time. It answers the requests of the apps and starts the workers. With the
+root helpers, the [Home key service](#the-home-key) also runs all the time and holds the remote controls. Each service has two processes,
 which use about 3 MB of memory and 6 MB of swap on the S90C, so the other tasks run only while there is work:
 
 | Entry | Starts | Ends |
@@ -57,7 +57,7 @@ this. After a crash, the open sessions get `Event::Lost`, and the next client st
 
 Only the scheme `cenc` (AES-CTR) works. There are no persistent licenses.
 
-To test the service with temporary packages, install `.#test-service` and
+To test the service with temporary packages, install `.#test-service-root` and
 `.#drm-probe`, start `org.tfprobe.system.root.drm` and then `org.tfprobe.drm`. The
 probe opens two Widevine sessions, makes two license requests and logs
 `probe: DRM passed`. It needs no license server.
@@ -203,7 +203,7 @@ it off. To turn it off and keep Startup, an app can use [`set_option`](client.md
 touch /opt/usr/home/owner/apps_rw/<prefix>.system/data/keys-off
 ```
 
-Remove the file to turn it on again. The removal of the System package also removes the service.
+Remove the file to turn it on again. The removal of the package `<prefix>.system.root` also removes the service.
 
 The kernel ends a grab when the process that holds it ends, also after a crash or `SIGKILL`, and it releases the keys
 of a copy that it removes. So the remote controls go back to the compositor at once when the service stops. On the
@@ -268,15 +268,15 @@ the metadata key `http://tizenforge.github.io/metadata/on-boot`, that is not par
 The owner service keeps the app IDs of the services that are off in the file `services-off` in its data folder, one ID in each
 line. All services start when the file is missing or damaged.
 
-The first row of the page is "System Services". It stands for all services of System, and its switch does not change, because
+The first row of the page is "System". It stands for all services of System, and its switch does not change, because
 TizenForge needs these services. It shows "Running" only when each service of System that starts at boot runs. With the package
-of the root helpers, the row "System Helpers" shows the same for that package.
+of the root helpers, a second row "System" with the mark "Root" shows the same for that package.
 The other services of TizenForge are below it, then the add-ons, and then the services of other apps. Each part has the order of the names.
 
 After a change, the row shows "Starting" or "Stopping" with an animation for at most 20 seconds. The old process of a service can still
 run when the user turns the service on again. The owner service does not count this process, so the row does not show "Running" too early.
 
-The mark "Root" shows that the package declares a root service in the metadata key `tizenforge.loader.context` of the loader.
+The page leaves out "(Root)" and "(User)" at the end of a name. The mark "Root" shows that the package declares a root service in the metadata key `tizenforge.loader.context` of the loader.
 An app can also get root in another way, for example through a bug of the TV. So a row without the mark does not prove that the service
 has no root.
 
