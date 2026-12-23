@@ -2,14 +2,18 @@
 use super::Owner;
 use super::home::{LAST_HOME, last_home};
 use super::request::error;
-use crate::{watch, worker};
+use crate::{installer, watch};
 use std::time::{Duration, Instant};
 use tizenforge_app::messages::RemotePort;
 use tizenforge_app::{AppControlReplyResult, Bundle, LaunchId};
 use tizenforge_packages::{ApplicationManager, HomeApp};
 use tizenforge_system_core::files::write_atomic;
+use tizenforge_system_core::{id, root_id};
+use tizenforge_system_home::worker;
 use tizenforge_system_protocol::{Request, Response, decode, encode};
 
+/// The entry of the Home worker in both packages.
+const HOME: &str = "home";
 const WORKER_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// One accepted Home change. A worker runs it, and the reply follows its end.
@@ -26,6 +30,8 @@ pub(super) struct Change {
 pub(super) struct Pending {
     pub(super) change: (Change, Option<RemotePort>),
     pub(super) launch: LaunchId,
+    /// The app ID of the worker.
+    pub(super) worker: String,
     pub(super) result: Option<Result<Response, String>>,
     /// The worker was running at one poll. Before that, AMD can report it as not running.
     pub(super) seen: bool,
@@ -68,12 +74,20 @@ impl Owner<'_> {
             };
             return self.finish((change, remote), result);
         }
-        match worker::launch(self.app, change.id, change.home, &change.target) {
+        // A running root session needs no SDB connection, so the worker of the root helpers goes first.
+        let package = self.app.package_id();
+        let worker = if installer::expects_root(self.app) { root_id(package, HOME) } else { id(package, HOME) };
+        self.run_worker(worker, (change, remote));
+    }
+
+    fn run_worker(&mut self, worker: String, (change, remote): (Change, Option<RemotePort>)) {
+        match worker::launch(self.app, &worker, change.id, change.home, &change.target) {
             Ok(launch) => {
-                log::info!("system: {launch:?} runs {:?}", change.home);
+                log::info!("system: {launch:?} runs {:?} in {worker}", change.home);
                 self.pending = Some(Pending {
                     change: (change, remote),
                     launch,
+                    worker,
                     result: None,
                     seen: false,
                     deadline: Instant::now() + WORKER_TIMEOUT,
@@ -92,16 +106,17 @@ impl Owner<'_> {
         };
         log::info!("system: {request:?} worker replied {result:?}");
         let change = &p.change.0;
-        p.result = Some(if result != AppControlReplyResult::Succeeded {
-            Err("unavailable".into())
-        } else {
-            match decode(data) {
-                Some((id, response)) if id == change.id => match verified(&change.target, change.home, response) {
-                    Response::Error(code) => Err(code),
-                    response => Ok(response),
-                },
-                _ => Err("unavailable".into()),
-            }
+        if result != AppControlReplyResult::Succeeded {
+            // The worker ended without an answer.
+            p.seen = true;
+            return;
+        }
+        p.result = Some(match decode(data) {
+            Some((id, response)) if id == change.id => match verified(&change.target, change.home, response) {
+                Response::Error(code) => Err(code),
+                response => Ok(response),
+            },
+            _ => Err("unavailable".into()),
         });
         // The worker cannot write this log file, and dlog loses its lines within minutes.
         if let Some(Err(code)) = &p.result {
@@ -115,19 +130,30 @@ impl Owner<'_> {
         };
         // Tizen can reject the next launch until this instance exits, so answer after teardown.
         // A worker that exits without a reply failed, for example when its root bootstrap fails.
-        let running = ApplicationManager::is_running(&self.worker_id).ok();
+        let running = ApplicationManager::is_running(&p.worker).ok();
         p.seen |= running == Some(true);
         let exited = running == Some(false) && (p.seen || p.result.is_some());
         if !exited && Instant::now() < p.deadline {
             return;
         }
         let p = self.pending.take().expect("pending is set");
-        let result = p.result.unwrap_or_else(|| {
+        let Some(result) = p.result else {
             let code = if exited { "unavailable" } else { "timeout" };
             log::warn!("system: {:?} worker gave no reply: {code}", p.launch);
-            Err(code.into())
-        });
+            return self.worker_failed(p, code);
+        };
         self.finish(p.change, result);
+    }
+
+    /// A worker gave no answer. Without root access, the worker over SDB does the change. After a timeout, the first
+    /// worker can still run.
+    pub(super) fn worker_failed(&mut self, p: Pending, code: &str) {
+        let package = self.app.package_id();
+        if code != "timeout" && p.worker == root_id(package, HOME) && installer::lost_root() {
+            log::info!("system: the change of Home continues over SDB");
+            return self.run_worker(id(package, HOME), p.change);
+        }
+        self.finish(p.change, Err(code.into()));
     }
 
     pub(super) fn finish(&mut self, (change, remote): (Change, Option<RemotePort>), result: Result<Response, String>) {

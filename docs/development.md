@@ -10,7 +10,9 @@ use the public client and the DRM crate.
 
 | Directory | Purpose |
 | --- | --- |
-| `crates/tizenforge-system-service` | Owner service and SDK worker |
+| `crates/tizenforge-system-service` | Owner service, Home worker and the installer without root |
+| `crates/tizenforge-system-home` | The Home settings of the TV, with a check and an undo |
+| `crates/tizenforge-system-home-control` | The library that changes Home as the SDK user |
 | `crates/tizenforge-system-root` | The workers with more rights: installer, services, clock, Home key, USB, reaper and DRM service |
 | `crates/tizenforge-system-core` | What the owner service and the workers share: IDs, requests and files. It needs no root |
 | `crates/tizenforge-system-install` | Installation of Android apps, without Tizen calls |
@@ -32,10 +34,11 @@ Use `-p tizenforge-system-probes` to build the probe library separately.
   one Tizen MessagePort for all apps and no network listener. It reads Home directly. When Startup is
   the Home app of the TV, it saves a new choice for Startup, see
   [Startup](home.md#startup).
-- `<prefix>.system.home` runs once per write in the SDK context. It changes Home. The owner
+- `<prefix>.system.home` runs once per write in the owner context and changes Home over SDB. It is the fallback of
+  `<prefix>.system.root.home`, which does the change in the SDK context, see [Home worker](home.md#home-worker). The owner
   service uses the `appmanager.launch` privilege to request an AppControl reply.
-  The worker checks its UID and the caller ID supplied by Tizen. Only the
-  service in its own package can request a change. The service names the new
+  Each worker checks the caller ID supplied by Tizen. Only the
+  owner service of System can request a change. The service names the new
   Home app, and it takes that name from the sender of the request.
 - `<prefix>.system.root.install` runs as root. It installs, removes, disables and enables Android apps.
 - `<prefix>.system.root.drm` runs with the user and the groups of the web browser of the TV, because
@@ -94,11 +97,11 @@ first worker can bootstrap its root session.
 - `org.tfprobe.checks` checks status, `time.get`, `options.get` and `services.get`, and queries the real Home snapshot.
   Its request to switch Home must select itself.
 - `org.tfprobe.launcher` checks that the designated launcher can request
-  both Home targets. The SDK worker applies each change to a fresh in-memory
+  both Home targets. The Home worker applies each change to a fresh in-memory
   snapshot initialized to the opposite target.
 - `org.tfprobe.system` uses the real MessagePort, AppControl,
   worker identity check and rollback logic. The test service routes reads
-  through the SDK worker. Production reads go directly to the owner service.
+  through the Home worker. Production reads go directly to the owner service.
 
 ### Results on the S90C
 

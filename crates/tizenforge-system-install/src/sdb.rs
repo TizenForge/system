@@ -9,7 +9,8 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tizenforge_apk_wrapper::PACKAGE_METADATA;
 use tizenforge_packages::ApplicationManager;
-use tizenforge_sdb::{Sdb, SdbStreamEvent};
+pub use tizenforge_sdb::Sdb;
+use tizenforge_sdb::{SdbStreamEvent, lock_host};
 use tizenforge_system::Vconf;
 
 /// The vconf key with the IP of the host that may use the SDB connection of the TV.
@@ -38,25 +39,28 @@ impl SdbPackages {
     pub fn new(saved_ip: impl Into<PathBuf>) -> Self {
         Self { saved_ip: saved_ip.into() }
     }
+}
 
-    /// Restores the host IP of a job that a crash stopped before the guard could restore it. Call this at the start of
-    /// each worker, before a job.
-    pub fn recover(saved_ip: &Path) {
-        let Ok(old) = fs::read_to_string(saved_ip) else { return };
-        if let Err(e) = Vconf::set(IP_KEY, old.as_str()) {
-            log::warn!("system: cannot restore the Host PC IP after a crash: {e}");
-        } else {
-            let _ = fs::remove_file(saved_ip);
-        }
-    }
+/// Connects to `sdbd` of this TV, runs `job` and closes the connection. `saved_ip` is a file that only this package writes.
+pub fn with_loopback<T>(saved_ip: &Path, job: impl FnOnce(&Sdb) -> Result<T, String>) -> Result<T, String> {
+    // The lock covers the change of the host IP, because another worker must not restore it during this job.
+    let _lock = lock_host(|_| log::info!("system: another job uses the SDB connection of the TV")).map_err(|e| e.to_string())?;
+    recover(saved_ip);
+    let _guard = Loopback::enter(saved_ip)?;
+    let sdb = Sdb::connect_to_unlocked((LOOPBACK, SDB_PORT), CONNECT_TIMEOUT)
+        .map_err(|e| format!("cannot reach the SDB service of the TV: {e}. Turn on Developer Mode and set the Host PC IP to 127.0.0.1"))?;
+    let result = job(&sdb);
+    let _ = sdb.close();
+    result
+}
 
-    /// Points the TV at the loopback and connects to `sdbd`. The guard restores the host IP when it drops.
-    fn connect(&self) -> Result<(Loopback, Sdb), String> {
-        let guard = Loopback::enter(&self.saved_ip)?;
-        let sdb = Sdb::connect_to((LOOPBACK, SDB_PORT), CONNECT_TIMEOUT).map_err(|e| {
-            format!("cannot reach the SDB service of the TV: {e}. Turn on Developer Mode and set the Host PC IP to 127.0.0.1")
-        })?;
-        Ok((guard, sdb))
+/// Restores the host IP of a job that a crash stopped before the guard could restore it.
+fn recover(saved_ip: &Path) {
+    let Ok(old) = fs::read_to_string(saved_ip) else { return };
+    if let Err(e) = Vconf::set(IP_KEY, old.as_str()) {
+        log::warn!("system: cannot restore the Host PC IP after a crash: {e}");
+    } else {
+        let _ = fs::remove_file(saved_ip);
     }
 }
 
@@ -64,13 +68,11 @@ impl PackageManager for SdbPackages {
     fn install(&self, package: &Path, _: &mut dyn FnMut(u8)) -> Result<(), String> {
         let id = package.file_stem().unwrap_or_default().to_string_lossy();
         let data = fs::read(package).map_err(|e| format!("cannot read the package: {e}"))?;
-        let (_guard, sdb) = self.connect()?;
-        install(&sdb, &id, &data)
+        with_loopback(&self.saved_ip, |sdb| install(sdb, &id, &data))
     }
 
     fn remove(&self, id: &str) -> Result<(), String> {
-        let (_guard, sdb) = self.connect()?;
-        remove(&sdb, id)
+        with_loopback(&self.saved_ip, |sdb| remove(sdb, id))
     }
 
     fn user_app(&self, id: &str) -> Result<Option<String>, String> {
@@ -185,7 +187,7 @@ fn removed_ok(output: &str) -> bool {
 }
 
 /// A single-quoted shell word. The IDs and paths are already valid, so this is a second guard.
-fn quote(value: &str) -> String {
+pub fn quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', r"'\''"))
 }
 

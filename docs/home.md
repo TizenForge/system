@@ -40,10 +40,25 @@ it again 4 seconds after the update. So the chosen Home app comes to the front a
 
 ## Home worker
 
-The .NET host starts an SDK context app through a root session. The first worker after
-a TV start, or after 900 seconds without a worker, starts that session through
-the TV's own `sdbd` on the loopback address. A cold write took 3.2 to 3.9 seconds
-on the S90C, and a write through a running session took about 0.9 seconds.
+AMD lets the SDK user change the Home app, but not the owner user of an app. Two workers can do the change:
+
+- `<prefix>.system.root.home` of the [root helpers](../README.md#root-helpers) goes first. The .NET host starts it as the SDK
+  user through a root session. The first worker after a TV start, or after 900 seconds without a worker, starts that session
+  through the TV's own `sdbd`. A write through a running session does not use `sdbd`. A cold write took 3.2 to 3.9 seconds on
+  the S90C, and a write through a running session took about 0.9 seconds.
+- `<prefix>.system.home` does the change without root, because `sdbd` runs commands as the SDK user. The owner service starts it
+  when the TV has no root helpers, or when their worker ends without an answer. Later changes then use it until the service
+  starts again.
+
+The worker without root runs in the owner context and does these steps:
+
+1. It takes the SDB lock and sets the Host PC IP to `127.0.0.1`, as for [an installation without root](android-apps.md#install-without-root).
+2. It copies the .NET host of the package and the library `tizenforge-system-home-control` to
+   `/home/owner/share/tmp/sdk_tools/tizenforge-system-home`.
+3. It runs the library as the SDK user. The library changes Home, checks the result and undoes a change that fails.
+4. It reads the result, closes the connection and restores the Host PC IP.
+
+`tizenforge home set` uses the same steps from the computer. The worker without root did not run on a TV yet.
 
 The owner keeps processing messages while a write is pending. Concurrent writes
 receive `busy`. The owner checks the worker every 100 ms. It replies to the
@@ -53,12 +68,8 @@ the previous instance tears down. A worker that exits without a reply gives
 `timeout`, or the worker reply if it has one. The service cannot cancel a worker
 that runs. Allow 20 seconds for writes without a question in the UI and refresh Home after an error.
 
-`sdbd` accepts the loopback bootstrap only while no other SDB host uses it.
-When tizenforge holds a connection during a cold start, the bootstrap fails after
-about 10 seconds and the write gives `unavailable`. A write through a running session does not
-use `sdbd`. The worker cannot write its log file in the owner data folder, so
-it logs to dlog only. The .NET host writes the bootstrap result to
-`tizenforge-loader.log` in the service data folder.
+`sdbd` serves one host at a time. While tizenforge holds a connection, the worker without root and the start of a root session
+fail, and the write gives `unavailable`. An installation over SDB and a Home change over SDB wait for each other.
 
 ## A Home app that hangs
 

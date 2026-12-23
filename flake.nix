@@ -46,6 +46,15 @@
         id = "confirm";
         name = "System";
       };
+      homeControl = loader.lib.nativeApp {
+        workspace = ./.;
+        package = "tizenforge-system-home-control";
+        inherit platform;
+        repository = "https://github.com/TizenForge/system";
+        prefix = "io.github.tizenforge";
+        id = "home-control";
+        name = "System Home";
+      };
       settingsApp = loader.lib.nativeApp {
         workspace = ./.;
         package = "tizenforge-system-settings";
@@ -81,7 +90,7 @@
           worker = {
             appId = "${prefix}.system.home";
             name = "System Home";
-            context = "sdk";
+            context = "owner";
           };
           # The owner service or a client starts these entries when there is work.
           onDemand = entry: name: context: {
@@ -134,6 +143,7 @@
           licenses = {
             "THIRD-PARTY-confirm.txt" = "${confirmApp.licenseFolder}/THIRD-PARTY.txt";
             "THIRD-PARTY-settings.txt" = "${settingsApp.licenseFolder}/THIRD-PARTY.txt";
+            "THIRD-PARTY-home-control.txt" = "${homeControl.licenseFolder}/THIRD-PARTY.txt";
             "THIRD-PARTY-startup.txt" = "${(startupApp home).licenseFolder}/THIRD-PARTY.txt";
             "LexendDeca-OFL.txt" = "${pkgs.lexend.src}/OFL.txt";
           };
@@ -150,6 +160,11 @@
             {
               source = ./crates/tizenforge-system-settings/icon.png;
               target = "shared/res/tizenforge-icon.png";
+            }
+            # The Home worker runs this library as the SDK user.
+            {
+              source = "${homeControl.native}/libtizenforge_system_home_control.so";
+              target = "res/app/libtizenforge_system_home_control.so";
             }
             {
               source = publicKeys;
@@ -186,6 +201,8 @@
             onBoot = autostart;
             autoRestart = autostart;
           };
+          # The TV lets the SDK user change the Home app.
+          homeWorker = onDemand "home" "System Home" "sdk";
           installer = onDemand "install" "System Installer" "root";
           # The content decryption modules need the user and the groups of the web browser of the TV.
           drm = onDemand "drm" "System DRM"
@@ -213,7 +230,7 @@
           # The same as for System: the helpers open the Home app, read the installed packages and ask the time servers.
           privileges = [ "appmanager.launch" "packagemanager.info" "internet" ];
           env = if checkWorker then { TF_SYSTEM_CHECK = "1"; } else { };
-          extraApps = [ first installer drm time reap usb services ];
+          extraApps = [ first homeWorker installer drm time reap usb services ];
         });
       probe = id: loader.lib.nativeApp {
         workspace = ./.;

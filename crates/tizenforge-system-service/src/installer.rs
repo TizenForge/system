@@ -62,8 +62,22 @@ impl Launch {
 const ROOT: &str = "install";
 const USER: &str = "install-user";
 
-/// The root worker got no root access since the start of this service, so the next job does not wait for it again.
+/// A root helper got no root access since the start of this service, so the next job does not wait for it again.
 static NO_ROOT: AtomicBool = AtomicBool::new(false);
+
+/// True when a root helper can probably run.
+pub fn expects_root(app: &Application) -> bool {
+    has_root(app) && !NO_ROOT.load(Ordering::Relaxed)
+}
+
+/// A root helper ended without an answer. True when the reason is not another computer, which also blocks SDB.
+pub fn lost_root() -> bool {
+    let lost = end_reason(Phase::Queued) == NO_ROOT_ACCESS;
+    if lost {
+        NO_ROOT.store(true, Ordering::Relaxed);
+    }
+    lost
+}
 
 /// Present after this service started a job.
 pub struct Started {
@@ -393,7 +407,7 @@ fn start(
     // `ask` sends the launch.
     let fallback = has_fallback(caller, request).then(|| data.clone());
     let mut new = Started { job, at: Instant::now(), worker: launch(app, ROOT, data), fallback, dialog: None };
-    if !root || NO_ROOT.load(Ordering::Relaxed) {
+    if !expects_root(app) {
         new.fall_back(app);
     }
     *started = Some(new);

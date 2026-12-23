@@ -45,7 +45,6 @@ pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
     let mut owner = Owner {
         app,
         port,
-        worker_id: format!("{}.home", app.package_id()),
         startup: Startup::new(app.package_id(), &dir),
         leaving: None,
         jobs: jobs::Jobs::new(&dir, uptime() >= BOOT_WINDOW),
@@ -118,7 +117,7 @@ pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
                     installer::launch_failed(app, &owner.dir, &mut owner.installation, request);
                     if let Some(p) = owner.pending.take_if(|p| p.launch == request) {
                         log::warn!("system: {request:?} launch failed {result:?}");
-                        owner.finish(p.change, Err("unavailable".into()));
+                        owner.worker_failed(p, "unavailable");
                     } else {
                         log::warn!("system: {request:?} gave {result:?}");
                     }
@@ -156,7 +155,6 @@ pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
 struct Owner<'a> {
     app: &'a Application,
     port: MessagePort,
-    worker_id: String,
     startup: Startup,
     /// The Home app at the start of a change to Samsung Home.
     leaving: Option<String>,

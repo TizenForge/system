@@ -1,13 +1,13 @@
-//! Short-lived Home worker in the SDK context. The public port stays with the owner.
-use crate::home::{self, Settings};
+//! A short-lived Home worker. The public port and the events stay with the owner service while a change runs.
+use crate::{Settings, Tv, current, simulation};
 use std::time::{Duration, Instant};
 use tizenforge_app::{AppControl, AppControlReplyResult, Application, Event, LaunchId};
 use tizenforge_packages::HomeApp;
 use tizenforge_system_protocol::{Request, Response, decode_request, encode, encode_request};
 
-/// Requires appmanager.launch on the owner service.
-pub fn launch(app: &Application, id: u64, op: Request, target: &str) -> tizenforge_app::Result<LaunchId> {
-    let mut control = AppControl::new(format!("{}.home", app.package_id()));
+/// Starts the `worker`. Requires appmanager.launch on the owner service.
+pub fn launch(app: &Application, worker: &str, id: u64, op: Request, target: &str) -> tizenforge_app::Result<LaunchId> {
+    let mut control = AppControl::new(worker);
     control.extra_data = encode_request(id, op);
     if !target.is_empty() {
         control.extra_data.add(TARGET, target);
@@ -18,19 +18,20 @@ pub fn launch(app: &Application, id: u64, op: Request, target: &str) -> tizenfor
 const TARGET: &str = "target";
 
 /// The owner names the new Home app in `target`. The TV refuses an app that is not installed.
-pub(crate) fn execute(
+pub fn execute(
     package: &str,
     caller: Option<&str>,
     request: Request,
     target: Option<&str>,
-    settings: &impl Settings,
-) -> Result<String, &'static str> {
+    read: impl FnOnce() -> Result<String, String>,
+    change: impl FnOnce(&str) -> Result<(), String>,
+) -> Result<String, String> {
     if caller != Some(package) {
-        return Err("denied");
+        return Err("denied".into());
     }
     let target = match request {
         Request::Home => {
-            return settings.read().map(|state| state.operation).map_err(|_| "unavailable");
+            return read().map_err(|_| "unavailable".into());
         }
         Request::UseLauncher => target.ok_or("invalid")?.to_string(),
         Request::UseSamsung => HomeApp::SAMSUNG.into(),
@@ -43,19 +44,20 @@ pub(crate) fn execute(
         | Request::SetService
         | Request::SetTime
         | Request::Close => {
-            return Err("unsupported");
+            return Err("unsupported".into());
         }
     };
-    home::change(settings, &target)?;
+    change(&target)?;
     Ok(target)
 }
 
-/// Requires the SDK context to write Home settings.
-pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
-    // SAFETY: geteuid has no preconditions.
-    if unsafe { libc::geteuid() } != 901 {
-        return Err("Home worker requires the SDK context".into());
-    }
+/// Runs one request of the owner service in `package` and replies. `simulate` is only for the smoke test.
+pub fn run(
+    app: &Application,
+    package: &str,
+    simulate: bool,
+    change: impl Fn(&str) -> Result<(), String>,
+) -> Result<(), Box<dyn std::error::Error>> {
     let deadline = Instant::now() + Duration::from_secs(5);
     while !app.stopped() && Instant::now() < deadline {
         for event in app.wait(deadline.saturating_duration_since(Instant::now()))? {
@@ -68,21 +70,20 @@ pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
             let Some(op) = op else { continue };
             // The test service reads the real snapshot but never mutates TV settings.
             // Start the simulation at the opposite Home so both writes do work.
-            let package = app.package_id();
             let caller = control.caller_application_id();
             let target = control.extra_data.get(TARGET);
-            let result = if option_env!("TF_SYSTEM_CHECK").is_some() && op != Request::Home {
-                let fake = home::simulation::Fake::samsung();
+            let result = if simulate && op != Request::Home {
+                let fake = simulation::Fake::samsung();
                 if op == Request::UseSamsung {
                     fake.set("org.tfprobe.launcher")?;
                 }
-                execute(package, caller, op, target, &fake)
+                execute(package, caller, op, target, || current(&fake), |target| crate::change(&fake, target).map_err(Into::into))
             } else {
-                execute(package, caller, op, target, &home::Tv)
+                execute(package, caller, op, target, || current(&Tv), &change)
             };
             let response = match result {
                 Ok(application_id) => Response::Home { application_id },
-                Err(code) => Response::Error(code.into()),
+                Err(code) => Response::Error(code),
             };
             let reply = AppControl { extra_data: encode(id, response), ..Default::default() };
             control.reply_to_launch_request(&reply, AppControlReplyResult::Succeeded)?;

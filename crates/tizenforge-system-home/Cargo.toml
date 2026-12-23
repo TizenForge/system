@@ -1,0 +1,13 @@
+[package]
+name = "tizenforge-system-home"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+tizenforge-packages.workspace = true
+tizenforge-app.workspace = true
+tizenforge-system.workspace = true
+tizenforge-system-protocol.workspace = true
+log.workspace = true

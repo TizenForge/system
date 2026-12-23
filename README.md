@@ -54,6 +54,7 @@ on the TV and not a build argument, see [Time](docs/services.md#time).
 `system.lib.rootPackage { prefix = "org.example"; }`. System finds the package by its ID and starts its workers. Install both
 packages with the same version. Without this package, System has these limits:
 
+- A change of the Home app of the TV uses SDB, see [Home worker](docs/home.md#home-worker).
 - An installation or a removal of an app uses SDB, see [Install without root](docs/android-apps.md#install-without-root).
 - Startup corrects the time, but nothing sets the hardware clock.
 - A service that you turn off runs until the next start of the TV. A service that the root helpers turned off stays off.

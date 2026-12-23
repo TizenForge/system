@@ -4568,6 +4568,27 @@ name = "tizenforge-system-drm"
 version = "0.2.0"
 
 [[package]]
+name = "tizenforge-system-home"
+version = "0.2.0"
+dependencies = [
+ "log",
+ "tizenforge-app",
+ "tizenforge-packages",
+ "tizenforge-system",
+ "tizenforge-system-protocol",
+]
+
+[[package]]
+name = "tizenforge-system-home-control"
+version = "0.2.0"
+dependencies = [
+ "libc",
+ "tizenforge-app",
+ "tizenforge-packages",
+ "tizenforge-system-home",
+]
+
+[[package]]
 name = "tizenforge-system-install"
 version = "0.2.0"
 dependencies = [
@@ -4612,6 +4633,7 @@ dependencies = [
  "tizenforge-system-boot",
  "tizenforge-system-core",
  "tizenforge-system-drm",
+ "tizenforge-system-home",
  "tizenforge-system-install",
  "tizenforge-system-protocol",
 ]
@@ -4628,6 +4650,7 @@ dependencies = [
  "tizenforge-system",
  "tizenforge-system-boot",
  "tizenforge-system-core",
+ "tizenforge-system-home",
  "tizenforge-system-install",
  "tizenforge-system-protocol",
 ]

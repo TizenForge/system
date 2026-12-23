@@ -1,6 +1,7 @@
 //! The optional package with the workers that need more rights than the owner service of System. The owner service starts
 //! each one when there is work, and the workers use the data folder of System.
 mod drm;
+mod home;
 mod install;
 mod keys;
 mod reap;
@@ -17,6 +18,7 @@ tizenforge_app::app_main!(main);
 fn main(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
     let entry = app.application_id().strip_prefix(app.package_id()).and_then(|entry| entry.strip_prefix('.'));
     match entry.ok_or("unexpected service ID")? {
+        "home" => home::run(app),
         "install" => install::run(app),
         "drm" => drm::run(app),
         "time" => time::run(app),

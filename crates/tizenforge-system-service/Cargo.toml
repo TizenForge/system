@@ -16,6 +16,7 @@ tizenforge-system-boot.workspace = true
 tizenforge-system-protocol.workspace = true
 tizenforge-system-install.workspace = true
 tizenforge-system-core.workspace = true
+tizenforge-system-home.workspace = true
 tizenforge-apk-wrapper.workspace = true
 log.workspace = true
 libc.workspace = true

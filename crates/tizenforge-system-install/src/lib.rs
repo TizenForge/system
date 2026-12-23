@@ -5,7 +5,7 @@ mod record;
 mod sdb;
 
 pub use record::{Record, answer, answer_of, cancel, copy_label, picture};
-pub use sdb::SdbPackages;
+pub use sdb::{Sdb, SdbPackages, quote, with_loopback};
 
 use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
