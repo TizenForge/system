@@ -86,6 +86,8 @@ pub struct Screen {
     changes: HashMap<String, Change>,
     /// The services that are off, but that the TV itself starts at boot.
     by_tv: Vec<String>,
+    /// The root helpers are on the TV. Without them, nothing ends a service that the user turns off.
+    helpers: bool,
     home: Option<String>,
     apps: Vec<App>,
     /// A long press of Home opens Samsung Home.
@@ -114,6 +116,8 @@ fn begins(old: &Service, new: &Service) -> Option<bool> {
         _ => None,
     }
 }
+
+const BY_TV: &str = "The TV starts this service itself, and only root can change that. To finish, install it again from your PC with tizenforge install --no-autostart. Its data stays.";
 
 /// The text beside the switch. `change` is the state that the service gets now.
 fn state(service: &Service, change: Option<bool>, by_tv: bool) -> &'static str {
@@ -173,6 +177,7 @@ impl Screen {
             services: None,
             changes: HashMap::new(),
             by_tv: Vec::new(),
+            helpers: true,
             home: None,
             apps: Vec::new(),
             hold: false,
@@ -263,6 +268,10 @@ impl Screen {
         self.by_tv = services;
     }
 
+    pub fn set_helpers(&mut self, helpers: bool) {
+        self.helpers = helpers;
+    }
+
     pub fn set_services(&mut self, services: Vec<Service>) {
         if self.focus == Focus::Services && services.iter().all(|service| service.required) {
             self.focus = Focus::Home;
@@ -272,12 +281,14 @@ impl Screen {
         if let Some(index) = services.iter().position(|service| Some(&service.application_id) == selected.as_ref()) {
             self.index = index;
         }
+        let helpers = self.helpers;
         self.changes.retain(|id, change| {
-            services.iter().any(|service| service.application_id == *id && (service.on != change.on || service.running != change.on))
+            let waits = |service: &Service| service.on != change.on || (service.running != change.on && (change.on || helpers));
+            services.iter().any(|service| service.application_id == *id && waits(service))
         });
         for new in &services {
             let old = self.services.iter().flatten().find(|old| old.application_id == new.application_id);
-            if let Some(on) = old.and_then(|old| begins(old, new)) {
+            if let Some(on) = old.and_then(|old| begins(old, new)).filter(|on| *on || helpers) {
                 self.changes.entry(new.application_id.clone()).or_insert(Change { on, since: Instant::now() });
             }
         }
@@ -289,12 +300,8 @@ impl Screen {
     /// The end of the request for a service. The user can also refuse it.
     pub fn service_failed(&mut self, id: &str, code: &str) {
         self.changes.remove(id);
-        match code {
-            "cancelled" => {}
-            "autostart" => {
-                self.problem = "The TV starts this service itself, and only root can change that. To turn it off, install it again from your PC with tizenforge install --no-autostart. Its data stays.".into();
-            }
-            _ => self.problem = format!("TizenForge System did not change the service ({code})."),
+        if code != "cancelled" {
+            self.problem = format!("TizenForge System did not change the service ({code}).");
         }
         self.show();
     }
@@ -460,7 +467,10 @@ impl Screen {
             ui.set_clock_note(note.into());
         }
         ui.set_typing(self.typing);
-        ui.set_problem(self.problem.as_str().into());
+        let selected = self.services.as_ref().and_then(|services| services.get(self.index)).map(|service| &service.application_id);
+        let by_tv = selected.is_some_and(|id| self.by_tv.contains(id) && !self.changes.contains_key(id));
+        let text = if self.problem.is_empty() && self.focus == Focus::Services && by_tv { BY_TV } else { &self.problem };
+        ui.set_problem(text.into());
         ui.set_note(match &self.services {
             Some(services) if services.iter().all(|service| service.required) => {
                 "No other app has a service that starts with the TV.".into()

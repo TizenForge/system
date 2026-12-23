@@ -32,8 +32,7 @@ struct Scene {
 /// Obeys the commands of the screen as System does.
 struct System {
     services: Vec<State>,
-    /// The error of each change of a service.
-    refuse: &'static str,
+    cancel: bool,
     /// A process that starts or ends needs time.
     slow: bool,
 }
@@ -57,7 +56,7 @@ fn start(scene: &Scene, screen: &mut Screen) -> System {
             State { required: true, ..service("io.tf.system.root", "System Service", BRAND) },
             service("io.tf.firewall", "Firewall Service", BRAND), service("io.tf.sshd.root", "SSH Service", BRAND),
         ],
-        refuse: "",
+        cancel: false,
         slow: false,
     };
     let names = [
@@ -90,8 +89,14 @@ fn start(scene: &Scene, screen: &mut Screen) -> System {
                 system.services[1].on = false;
             },
             ("none", _) => system.services.truncate(2),
-            ("cancel", _) => system.refuse = "cancelled",
-            ("autostart", _) => system.refuse = "autostart",
+            ("cancel", _) => system.cancel = true,
+            // The TV has no root helpers, and it starts Firewall itself.
+            ("autostart", _) => {
+                system.services.remove(1);
+                system.slow = true;
+                screen.set_helpers(false);
+                screen.set_by_tv(vec!["io.tf.firewall".into()]);
+            }
             ("slow", _) => system.slow = true,
             ("off", _) => {
                 system.services[3].on = false;
@@ -118,7 +123,7 @@ impl System {
             match command {
                 Command::Home(id) => screen.set_home(id),
                 Command::Time(servers) => screen.set_time(servers, None),
-                Command::Service(id, _) if self.refuse != "" => screen.service_failed(&id, self.refuse),
+                Command::Service(id, _) if self.cancel => screen.service_failed(&id, "cancelled"),
                 Command::Service(id, on) => {
                     self.services.iter_mut().filter(|service| service.application_id == id).for_each(|service| {
                         service.on = on;

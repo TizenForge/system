@@ -293,9 +293,10 @@ Startup reads the same file and does not start a service in it. Without the root
 until the next start of the TV, and its row shows "Off after a restart".
 
 A service can also have the on-boot flag in the package database, for example from an installation with root. The TV then starts it
-itself, and only root can remove the flag. This matters on a TV that lost root after a firmware update. Without root, the owner service
-refuses to turn off such a service with the error `autostart`. An installation of the package over the present one removes the
-flag and keeps the data: `tizenforge install --no-autostart <package>`. An uninstall deletes the data.
+itself, and only root can remove the flag. This matters on a TV that lost root after a firmware update. The row then shows
+"The TV starts it", and the page tells what to do. An installation of the package over the present one removes the flag and keeps the
+data: `tizenforge install --no-autostart <package>`. The service is then off, because the owner service saved the choice before. An
+uninstall deletes the data.
 
 A service can have the metadata key `http://tizenforge.github.io/metadata/off-warning` with one line of text, for example about a
 protection that ends. The TV then always asks before it turns off this service, and the question shows the text. System uses at

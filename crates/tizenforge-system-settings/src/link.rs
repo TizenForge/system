@@ -96,10 +96,9 @@ impl Link {
         screen.silent(false);
         match (sent, response) {
             (_, Response::Services(services)) => {
-                let flag = |id: &str| {
-                    tizenforge_packages::ApplicationManager::installed_application(id)
-                        .is_ok_and(|app| app.is_some_and(|app| app.is_on_boot))
-                };
+                let app = |id: &str| tizenforge_packages::ApplicationManager::installed_application(id).ok().flatten();
+                let flag = |id: &str| app(id).is_some_and(|app| app.is_on_boot);
+                screen.set_helpers(app(&format!("{}.root.services", self.system)).is_some());
                 let off = services.iter().filter(|service| !service.on && service.running);
                 screen.set_by_tv(off.map(|service| service.application_id.clone()).filter(|id| flag(id)).collect());
                 screen.set_services(services);
