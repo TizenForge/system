@@ -10,10 +10,10 @@ Choose your Home app and the services that start with your Samsung TV. System is
 
 ## Full setup
 
-Use the [TizenForge CLI](https://github.com/TizenForge/tizenforge#getting-started) on a Linux PC. Root gives full access to the TV. Check support first. If root fails, stop before setup.
+Use the [TizenForge CLI](https://github.com/TizenForge/tizenforge#getting-started) on a Linux PC. Root gives full access to the TV. If setup cannot get root, it offers to continue [without root](https://github.com/TizenForge/tizenforge/blob/main/docs/setup.md#set-up-without-root).
 
 ```sh
-tizenforge check --root
+tizenforge check
 tizenforge setup
 ```
 
@@ -35,24 +35,10 @@ tizenforge teardown
 
 This makes Samsung Home the Home app again. Packages you already had stay installed. This also deletes the active rules of Firewall. The [removal guide](https://github.com/TizenForge/tizenforge/blob/main/docs/setup.md#remove-tizenforge) covers other cases.
 
-## Package
-
-Run `nix build` for `result/io.github.tizenforge.system.tpk`. A site can use
-`system.lib.package { prefix = "org.example"; }` to build the package with
-another prefix, here `org.example.system`. The argument `home` names the default Home app of the site,
-which is `<prefix>.launcher` without it. `installers` lists more apps that can install Android apps.
-`autostart = false` gives a package whose services do not start at boot. The argument
-`checkWorker` is only for the TV tests, see [Development](docs/development.md). The service and its clients can have different
-certificates. The service entries of the production package share one Rust library, and the
-dialog app, the TizenForge app and Startup have their own libraries.
-[Development](docs/development.md) describes the entries. The NTP servers are a setting
-on the TV and not a build argument, see [Time](docs/services.md#time).
-
 ## Root helpers
 
-`nix build .#root` gives the optional package TizenForge System (Root), `io.github.tizenforge.system.root`. A site uses
-`system.lib.rootPackage { prefix = "org.example"; }`. System finds the package by its ID and starts its workers. Install both
-packages with the same version. Without this package, System has these limits:
+The optional package TizenForge System (Root) has the parts that need root. `tizenforge setup` installs it when the TV has root.
+Install both packages with the same version. Without this package, System has these limits:
 
 - A change of the Home app of the TV uses the redirect service, see [Home change](docs/home.md#home-change).
 - An installation or a removal of an app uses SDB, see [Install without root](docs/android-apps.md#install-without-root).
@@ -63,48 +49,15 @@ packages with the same version. Without this package, System has these limits:
 - Android apps cannot play protected streams, and gamepads that the TV does not know do not work.
 - Samsung Home gets no tile for the previous Home app.
 
-## Use the service from an app
-
-The workspace root builds the service TPK. Applications depend on
-`tizenforge-system-client`, which uses `tizenforge-system-protocol` for the
-wire format. The client never depends on the service.
-
-```toml
-tizenforge-system-client = { git = "https://github.com/TizenForge/system.git" }
-```
-
-Keep the same platform source in the client and the application, so that
-Cargo resolves one `tizenforge-app` crate and the Application and Event types
-match. For local development in a sibling checkout, patch the Git source in
-`.cargo/config.toml` with `path = "../system/crates/tizenforge-system-client"`.
-
-```rust
-use tizenforge_system_client::{Home, SystemClient};
-
-let mut service = SystemClient::new(app, &format!("{prefix}.system"))?;
-let status = service.status()?;
-let pending = service.default_home()?;
-// On an explicit user choice in the launcher settings page
-let change = service.set_default_home(Home::Launcher)?;
-// The NTP servers and the result of the last synchronization
-let time = service.time_servers()?;
-```
-
-Keep one client per application, and pass each application event to `service.response(&event)`. [Client API](docs/client.md) gives the rules for the client, the requests, their callers and their errors.
-
-Each installed app with a window can make itself the Home app with `UseLauncher`, after the user confirms it on the TV. An app in C, C# or JavaScript uses the Tizen MessagePort API. An app without this code can also be the Home app: `tizenforge home set <app ID>` selects it. [Make your app the Home screen](docs/client.md#make-your-app-the-home-screen) describes these routes.
-
-The app `<prefix>.system.confirm` asks the user before a change that adds code, deletes data, or controls the whole TV. [Questions on the TV](docs/client.md#questions-on-the-tv) lists the changes and the time limits.
-
 ## More
 
-- [Client API](docs/client.md): the requests, the MessagePort protocol and the questions on the TV.
+- [Client API](docs/client.md): how to use System from your app, the requests, the MessagePort protocol and the questions on the TV.
 - [Home](docs/home.md): the default Home app, the worker, the rollback and the watch after a crash.
 - [How Startup works](docs/startup.md): the first start, the chosen Home app and the start loop protection.
 - [On-boot services](docs/on-boot-services.md): why Startup starts the services, and the certificate restriction.
 - [Android apps](docs/android-apps.md): the installation of APKs, the operations and the errors.
 - [Services and workers](docs/services.md): the Widevine service for ATL, the clock and its NTP servers, the Home key, USB gamepads, and the services that the user turned off.
-- [Development](docs/development.md): the workspace, the package entries, the checks and the TV tests.
+- [Development](docs/development.md): the build, the workspace, the package entries, the checks and the TV tests.
 
 > Most of the code and the documentation in this repository were written with AI tools.
 

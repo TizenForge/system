@@ -1,6 +1,33 @@
 # Client API
 
-The [README](../README.md) shows how to add the client to an app. This page gives the rules for the client, the requests, the MessagePort protocol and the questions that the TV asks the user.
+This page shows how to add the client to an app. It also gives the rules for the client, the requests, the MessagePort protocol and the questions that the TV asks the user.
+
+## Add the client to an app
+
+The workspace root builds the service TPK. Applications depend on
+`tizenforge-system-client`, which uses `tizenforge-system-protocol` for the
+wire format. The client never depends on the service.
+
+```toml
+tizenforge-system-client = { git = "https://github.com/TizenForge/system.git" }
+```
+
+Keep the same platform source in the client and the application, so that
+Cargo resolves one `tizenforge-app` crate and the Application and Event types
+match. For local development in a sibling checkout, patch the Git source in
+`.cargo/config.toml` with `path = "../system/crates/tizenforge-system-client"`.
+
+```rust
+use tizenforge_system_client::{Home, SystemClient};
+
+let mut service = SystemClient::new(app, &format!("{prefix}.system"))?;
+let status = service.status()?;
+let pending = service.default_home()?;
+// On an explicit user choice in the launcher settings page
+let change = service.set_default_home(Home::Launcher)?;
+// The NTP servers and the result of the last synchronization
+let time = service.time_servers()?;
+```
 
 ## Requests
 

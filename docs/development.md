@@ -2,6 +2,23 @@
 
 This page is for work on the service. The [README](../README.md) describes the use.
 
+## Build the package
+
+Run `nix build` for `result/io.github.tizenforge.system.tpk`. A site can use
+`system.lib.package { prefix = "org.example"; }` to build the package with
+another prefix, here `org.example.system`. The argument `home` names the default Home app of the site,
+which is `<prefix>.launcher` without it. `installers` lists more apps that can install Android apps.
+`autostart = false` gives a package whose services do not start at boot. The argument
+`checkWorker` is only for the TV tests, see [TV smoke test](#tv-smoke-test). The service and its clients can have different
+certificates. The service entries of the production package share one Rust library, and the
+dialog app, the TizenForge app and Startup have their own libraries.
+[Package entries](#package-entries) describes the entries. The NTP servers are a setting
+on the TV and not a build argument, see [Time](services.md#time).
+
+`nix build .#root` gives the optional package TizenForge System (Root), `io.github.tizenforge.system.root`. A site uses
+`system.lib.rootPackage { prefix = "org.example"; }`. System finds the package by its ID and starts its workers. The
+[README](../README.md#root-helpers) lists the limits without this package.
+
 ## Workspace
 
 The virtual workspace builds six TV libraries and the library of the test probes. `nativeApp` of loader selects each by Cargo
