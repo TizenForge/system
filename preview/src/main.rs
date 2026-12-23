@@ -38,6 +38,10 @@ struct System {
 }
 
 const BRAND: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../crates/tizenforge-system-settings/icon.png");
+// The icons of the packages come from the repositories beside this one. Without them, a letter shows.
+const LAUNCHER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../launcher/icon.png");
+const FIREWALL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../firewall/icon.png");
+const SSHD: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../sshd/icon.png");
 
 fn start(scene: &Scene, screen: &mut Screen) -> System {
     let service = |id: &str, label: &str, icon: &str| State {
@@ -47,7 +51,7 @@ fn start(scene: &Scene, screen: &mut Screen) -> System {
         on: true,
         state: ServiceState::Running,
         reason: None,
-        root: icon == BRAND,
+        root: !icon.is_empty(),
         required: false,
         asks: false,
     };
@@ -55,7 +59,7 @@ fn start(scene: &Scene, screen: &mut Screen) -> System {
         services: vec![
             State { required: true, root: false, ..service("io.tf.system", "System Service", BRAND) },
             State { required: true, ..service("io.tf.system.root", "System Service", BRAND) },
-            service("io.tf.firewall", "Firewall Service", BRAND), service("io.tf.sshd.root", "SSH Service", BRAND),
+            service("io.tf.firewall", "Firewall Service", FIREWALL), service("io.tf.sshd.root", "SSH Service", SSHD),
         ],
         cancel: false,
         slow: false,
@@ -67,7 +71,7 @@ fn start(scene: &Scene, screen: &mut Screen) -> System {
     let mut apps: Vec<screen::App> =
         names.iter().map(|name| screen::App { id: format!("org.{name}"), label: (*name).into(), icon: PathBuf::new() }).collect();
     for (id, label, icon) in [
-        ("io.tf.launcher", "Launcher", BRAND),
+        ("io.tf.launcher", "Launcher", LAUNCHER),
         ("com.samsung.tv.csfs", "Samsung Home", ""),
         ("org.example.projectivy", "Projectivy Launcher", ""),
     ] {
