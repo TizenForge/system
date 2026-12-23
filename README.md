@@ -13,9 +13,10 @@ Choose your Home app and the services that start with your Samsung TV. System is
 Use the [TizenForge CLI](https://github.com/TizenForge/tizenforge#getting-started) on a Linux PC. Root gives full access to the TV. If setup cannot get root, it offers to continue [without root](https://github.com/TizenForge/tizenforge/blob/main/docs/setup.md#set-up-without-root).
 
 ```sh
-tizenforge check
 tizenforge setup
 ```
+
+Setup checks the TV first and stops if the TV cannot run TizenForge. To test the TV without a setup, run `tizenforge check`. It installs nothing.
 
 Review the selected packages before confirming. Setup installs Launcher, System and the [root helpers](#root-helpers) of System. System has three parts.
 
