@@ -35,7 +35,7 @@ Use `-p tizenforge-system-probes` to build the probe library separately.
   the Home app of the TV, it saves a new choice for Startup, see
   [Startup](home.md#startup).
 - `<prefix>.system.home` runs once per write in the owner context and changes Home over SDB. It is the fallback of
-  `<prefix>.system.root.home`, which does the change in the SDK context, see [Home worker](home.md#home-worker). The owner
+  `<prefix>.system.root.home`, which does the change as root, see [Home worker](home.md#home-worker). The owner
   service uses the `appmanager.launch` privilege to request an AppControl reply.
   Each worker checks the caller ID supplied by Tizen. Only the
   owner service of System can request a change. The service names the new

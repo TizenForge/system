@@ -40,15 +40,15 @@ it again 4 seconds after the update. So the chosen Home app comes to the front a
 
 ## Home worker
 
-AMD lets the SDK user change the Home app, but not the owner user of an app. Two workers can do the change:
+AMD refuses a change of the Home app from the owner user of an app. Two workers can do the change:
 
-- `<prefix>.system.root.home` of the [root helpers](../README.md#root-helpers) goes first. The .NET host starts it as the SDK
-  user through a root session. The first worker after a TV start, or after 900 seconds without a worker, starts that session
-  through the TV's own `sdbd`. A write through a running session does not use `sdbd`. A cold write took 3.2 to 3.9 seconds on
-  the S90C, and a write through a running session took about 0.9 seconds.
+- `<prefix>.system.root.home` of the [root helpers](../README.md#root-helpers) goes first and runs as root. The first worker after a TV
+  start, or after 900 seconds without a worker, starts the root session through the TV's own `sdbd`. A write through a running
+  session does not use `sdbd`. On the S90C, an earlier version of this worker ran as the SDK user. There a cold write took 3.2 to
+  3.9 seconds, and a write through a running session took about 0.9 seconds.
 - `<prefix>.system.home` does the change without root, because `sdbd` runs commands as the SDK user. The owner service starts it
-  when the TV has no root helpers, or when their worker ends without an answer. Later changes then use it until the service
-  starts again.
+  when the TV has no root helpers, when their worker ends without an answer, or when it had to undo its change. After a worker without an answer,
+  later changes also use it until the service starts again.
 
 The worker without root runs in the owner context and does these steps:
 

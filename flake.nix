@@ -201,8 +201,8 @@
             onBoot = autostart;
             autoRestart = autostart;
           };
-          # The TV lets the SDK user change the Home app.
-          homeWorker = onDemand "home" "System Home" "sdk";
+          # The TV refuses a change of the Home app from the owner user.
+          homeWorker = onDemand "home" "System Home" "root";
           installer = onDemand "install" "System Installer" "root";
           # The content decryption modules need the user and the groups of the web browser of the TV.
           drm = onDemand "drm" "System DRM"

@@ -142,6 +142,12 @@ impl Owner<'_> {
             log::warn!("system: {:?} worker gave no reply: {code}", p.launch);
             return self.worker_failed(p, code);
         };
+        // The root worker undid its change, so the worker over SDB can try the same one.
+        let package = self.app.package_id();
+        if p.worker == root_id(package, HOME) && result.as_ref().is_err_and(|code| code == "update_failed") {
+            log::warn!("system: the root worker cannot change Home, so the change continues over SDB");
+            return self.run_worker(id(package, HOME), p.change);
+        }
         self.finish(p.change, result);
     }
 
