@@ -20,6 +20,23 @@
       fonts = pkgs.runCommand "system-fonts" { } ''
         install -Dm444 -t $out ${pkgs.lexend}/share/fonts/truetype/lexend/deca/LexendDeca-{Regular,SemiBold}.ttf
       '';
+      # The public development keys that the owner installer signs with when the TV has no root. The certificates and
+      # their passwords are public, as in the sign package of loader. The owner installer reads <role>.key (PKCS8 DER),
+      # <role>.0.der (signer) and <role>.1.der (issuer). Own keys never go in a package.
+      publicKeys = pkgs.runCommand "tizenforge-public-keys" { nativeBuildInputs = [ pkgs.openssl ]; } ''
+        mkdir -p $out
+        certs=${loader.packages.x86_64-linux.sign}/share/tizenforge-sign/certificates
+        convert() {
+          openssl pkcs12 -legacy -in "$certs/$2" -passin "pass:$3" -nocerts -nodes \
+            | openssl pkcs8 -topk8 -nocrypt -outform DER -out "$out/$1.key"
+          openssl pkcs12 -legacy -in "$certs/$2" -passin "pass:$3" -nokeys -clcerts \
+            | openssl x509 -outform DER -out "$out/$1.0.der"
+          openssl pkcs12 -legacy -in "$certs/$2" -passin "pass:$3" -nokeys -cacerts \
+            | openssl x509 -outform DER -out "$out/$1.1.der"
+        }
+        convert author author.p12 developer
+        convert distributor distributor.p12 tizenpkcs12passfordsigner
+      '';
       confirmApp = loader.lib.nativeApp {
         workspace = ./.;
         package = "tizenforge-system-confirm";
@@ -79,6 +96,8 @@
             autoRestart = autostart;
           };
           installer = onDemand "install" "System Installer" "root";
+          # Without root the installer runs as the owner and installs over SDB. It signs with the public keys.
+          installerUser = onDemand "install-user" "System Installer" "owner";
           # The content decryption modules need the user and the groups of the web browser of the TV.
           drm = onDemand "drm" "System DRM"
             "exact:uid=5001;gid=100;groups=audio,video,display,priv_internet,priv_tee_client;caps=;smack=System::Privileged";
@@ -151,6 +170,10 @@
               source = ./crates/tizenforge-system-settings/icon.png;
               target = "shared/res/tizenforge-icon.png";
             }
+            {
+              source = publicKeys;
+              target = "shared/res/tizenforge/sign";
+            }
           ];
           env = {
             TF_SYSTEM_HOME = home;
@@ -160,7 +183,7 @@
           # packagemanager.info: an update of a package enables a service that the user turned off.
           # internet: without root, the owner service asks the time servers.
           privileges = [ "appmanager.launch" "packagemanager.info" "internet" ];
-          extraApps = [ first startup confirm settings installer drm time reap keys usb services (extra // {
+          extraApps = [ first startup confirm settings drm time reap keys usb services installer installerUser (extra // {
             service = true;
             shared = true;
             library = "libtizenforge_system_service.so";

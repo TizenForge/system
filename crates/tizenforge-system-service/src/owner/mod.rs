@@ -115,7 +115,7 @@ pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
                     {
                         owner.refuse();
                     }
-                    installer::launch_failed(&owner.dir, &mut owner.installation, request);
+                    installer::launch_failed(app, &owner.dir, &mut owner.installation, request);
                     if let Some(p) = owner.pending.take_if(|p| p.launch == request) {
                         log::warn!("system: {request:?} launch failed {result:?}");
                         owner.finish(p.change, Err("unavailable".into()));

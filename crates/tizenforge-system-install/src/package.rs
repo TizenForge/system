@@ -10,6 +10,20 @@ use tizenforge_packages::PackageManager as Packages;
 /// pkgcmd without output for this time does not end any more.
 const SILENCE: Duration = Duration::from_secs(300);
 
+/// The label of a package that the user can remove, and `None` for a package of the TV. The owner context can read
+/// this, so both the `pkgcmd` installer and the SDB installer use it.
+pub fn user_app_label(id: &str) -> Result<Option<String>, String> {
+    let Some(package) = Packages::package(id).map_err(|e| e.to_string())? else {
+        return Ok(None);
+    };
+    if package.is_preloaded || package.is_system_package || !package.is_removable {
+        return Ok(None);
+    }
+    // The TV also reports some of its own libraries as removable, but they show no app.
+    let apps = package.applications().map_err(|e| e.to_string())?;
+    Ok(apps.iter().any(|app| !app.is_no_display).then_some(package.label))
+}
+
 /// The package tool of the TV. It works in the root context only.
 pub struct Pkgcmd;
 
@@ -28,15 +42,7 @@ impl PackageManager for Pkgcmd {
     }
 
     fn user_app(&self, id: &str) -> Result<Option<String>, String> {
-        let Some(package) = Packages::package(id).map_err(|e| e.to_string())? else {
-            return Ok(None);
-        };
-        if package.is_preloaded || package.is_system_package || !package.is_removable {
-            return Ok(None);
-        }
-        // The TV also reports some of its own libraries as removable, but they show no app.
-        let apps = package.applications().map_err(|e| e.to_string())?;
-        Ok(apps.iter().any(|app| !app.is_no_display).then_some(package.label))
+        user_app_label(id)
     }
 
     fn enable(&self, id: &str, on: bool) -> Result<(), String> {

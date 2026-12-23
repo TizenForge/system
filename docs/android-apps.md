@@ -57,7 +57,39 @@ A cancel has no effect after the start of the installation.
 `busy`, `home` (the app is the Home app), `denied` and `invalid` can also be the
 direct reply to a request.
 
-The packages need a signature that the TV accepts. Put the keys on the TV once:
+## Install without root
+
+With root the worker `<prefix>.system.install` runs `pkgcmd`. Without root the
+worker `<prefix>.system.install-user` runs in the owner context and installs the
+same package over SDB, the connection that the computer tool also uses. The
+package build is the same for both workers. The service starts the root worker
+first. When that worker gets no root access, the service gives the same job to the
+SDB worker, and later jobs use the SDB worker until the service starts again. A
+request of root, a disable and an enable have no SDB worker.
+
+The SDB worker can read only the files that Smack lets each app read. An APK in the
+private data folder of another app gives `denied`.
+
+The SDB worker needs the SDB service of the TV on the loopback. The TV serves one
+host at a time, and it accepts the loopback only when the Host PC IP has the value
+`127.0.0.1`. Developer Mode must be on. The worker reads the vconf key
+`db/sdk/develop/ip`, sets it to `127.0.0.1`, connects, and restores the old value
+after the job. It also saves the old value in `host-ip` in the data folder, so a
+crash does not lose it. The next worker restores it at the start. When the owner
+cannot write the key, set the Host PC IP to `127.0.0.1` by hand in Developer Mode.
+
+The worker sends the package to the TV with `sync:`, runs
+`shell:0 vd_appinstall <app ID> <remote path>`, and waits for the line
+`install completed`. A removal runs `shell:0 vd_appuninstall <app ID>` and waits
+for `uninstall completed`. The app ID of a wrapper is its package ID.
+
+The SDB worker signs with the public development keys that the package ships in
+`shared/res/tizenforge/sign`. These keys are public. An own key never goes in a
+package. An app that the user installed with an own key then does not update over
+SDB, because the author is not the same.
+
+The packages need a signature that the TV accepts. With root, put the keys on the
+TV once:
 
 ```bash
 tizenforge lock -- ./tools/install-keys.sh

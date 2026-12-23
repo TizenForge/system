@@ -1,9 +1,11 @@
-//! Wraps the APKs of an app and installs it. The root worker runs this code, and the files, their paths and their hashes are
-//! untrusted input.
+//! Wraps the APKs of an app and installs it. A root worker runs this code with `pkgcmd`, or an owner worker runs it with
+//! the SDB installer when the TV has no root access. The files, their paths and their hashes are untrusted input.
 mod package;
 mod record;
+mod sdb;
 
 pub use record::{Record, answer, answer_of, cancel, copy_label, picture};
+pub use sdb::SdbPackages;
 
 use sha2::{Digest, Sha256};
 use std::fs::{self, File, OpenOptions};
@@ -117,6 +119,13 @@ impl Places {
         }
     }
 
+    /// The folders of the installer without root. The package has the public development keys, and the work folder is in
+    /// the private data folder.
+    pub fn owner(system: &str) -> Self {
+        let tv = Self::tv(system);
+        Self { work: tv.data.join(system).join("data/work"), keys: tv.apps.join(system).join("shared/res/tizenforge/sign"), ..tv }
+    }
+
     /// A killed worker leaves the APK copy and the new package in the work folder.
     /// The next worker removes them at the start, before the folder serves a new job.
     pub fn clean_work(&self) {
@@ -137,6 +146,10 @@ pub trait PackageManager {
     /// The label of an app that the user can remove, and None for a package of the TV.
     fn user_app(&self, id: &str) -> std::result::Result<Option<String>, String>;
     fn enable(&self, id: &str, on: bool) -> std::result::Result<(), String>;
+    /// The packages that contain this Android app. Without root, the manifest files of other packages are not readable.
+    fn wrappers(&self, _android: &str) -> std::result::Result<Vec<String>, String> {
+        Ok(Vec::new())
+    }
 }
 
 pub use package::Pkgcmd;
@@ -265,7 +278,9 @@ fn install(
     if !any && caller != id {
         return Err(Failure("denied", format!("{caller} can only update itself")));
     }
-    if let Some(other) = other_wrapper(&places.apps, &info.package, &id) {
+    let wrappers = tv.wrappers(&info.package).map_err(|e| Failure("unavailable", e))?;
+    let other = other_wrapper(&places.apps, &info.package, &id).or_else(|| wrappers.into_iter().find(|other| *other != id));
+    if let Some(other) = other {
         return Err(Failure("managed", format!("{other} already contains {}", info.package)));
     }
     if places.apps.join(&id).exists() && !is_wrapper(&places.apps, &id) {
@@ -327,7 +342,10 @@ fn open_source(path: &Path, caller: &str, places: &Places) -> Result<File> {
         _ => return Err(denied()),
     };
     // Without O_NONBLOCK, the open of a pipe waits for a writer.
-    let file = OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW).open(path).map_err(|_| denied())?;
+    let file = OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW).open(path).map_err(|e| match e.kind() {
+        io::ErrorKind::PermissionDenied => Failure("denied", "the installer cannot read the APK of the caller".into()),
+        _ => denied(),
+    })?;
     // The owner service can write in its folder, so a file of a root request must belong to root.
     if nonce.is_some() && !file.metadata().is_ok_and(|m| m.uid() == 0) {
         return Err(denied());

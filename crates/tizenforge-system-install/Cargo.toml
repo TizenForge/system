@@ -8,6 +8,8 @@ license.workspace = true
 [dependencies]
 tizenforge-apk-wrapper.workspace = true
 tizenforge-packages.workspace = true
+tizenforge-system.workspace = true
+tizenforge-sdb.workspace = true
 tizenforge-system-protocol.workspace = true
 sha2.workspace = true
 log.workspace = true

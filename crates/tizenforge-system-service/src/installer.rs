@@ -1,6 +1,8 @@
-//! Installs Android apps. The owner service checks the caller, and a root worker does the work.
+//! Installs Android apps. The owner service checks the caller, and a worker does the work. Without root access of the TV,
+//! the worker over SDB replaces the root worker.
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tizenforge_apk_wrapper::{Limits, Requests};
 use tizenforge_app::{AppControl, Application, Bundle, LaunchId};
@@ -55,12 +57,43 @@ impl Launch {
     }
 }
 
+/// The root worker, and the worker over SDB.
+const ROOT: &str = "install";
+const USER: &str = "install-user";
+
+/// The root worker got no root access since the start of this service, so the next job does not wait for it again.
+static NO_ROOT: AtomicBool = AtomicBool::new(false);
+
 /// Present after this service started a job.
 pub struct Started {
     job: u64,
     at: Instant,
     worker: Launch,
+    /// The request for the worker over SDB, if it can replace the root worker.
+    fallback: Option<Bundle>,
     dialog: Option<Launch>,
+}
+
+impl Started {
+    /// Gives the job to the worker over SDB. Returns false when that worker cannot do it.
+    fn fall_back(&mut self, app: &Application) -> bool {
+        let Some(request) = self.fallback.take() else { return false };
+        log::info!("system: job {} continues over SDB", self.job);
+        self.at = Instant::now();
+        self.worker = launch(app, USER, request);
+        true
+    }
+}
+
+fn launch(app: &Application, entry: &str, request: Bundle) -> Launch {
+    let mut control = AppControl::new(worker_id(app, entry));
+    control.extra_data = request;
+    Launch::new(control)
+}
+
+/// Only root can disable and enable an app, and only root can read the files of a request of root.
+fn has_fallback(caller: &str, request: &InstallRequest) -> bool {
+    !caller.starts_with(ROOT_CALLER) && matches!(request, InstallRequest::Install { .. } | InstallRequest::Remove { .. })
 }
 
 /// The dialog must be visible after this time. Without it nobody can answer.
@@ -216,7 +249,7 @@ fn requests(base: &Path) -> Requests {
 }
 
 /// The state, corrected when the worker ended without a result.
-fn state(app: &Application, dir: &Path, started: &Option<Started>) -> Install {
+fn state(app: &Application, dir: &Path, started: &mut Option<Started>) -> Install {
     let mut install = Record::read(dir);
     // No worker runs for the other questions.
     if install.phase.is_final() || !install.action.is_installation() {
@@ -224,17 +257,27 @@ fn state(app: &Application, dir: &Path, started: &Option<Started>) -> Install {
     }
     let starting = started.as_ref().is_some_and(|s| s.job == install.job && s.at.elapsed() < START);
     let waits = starting && install.phase == Phase::Queued;
-    let running = ApplicationManager::is_running(&worker_id(app)).unwrap_or(true);
+    let running = [ROOT, USER].iter().any(|entry| ApplicationManager::is_running(&worker_id(app, entry)).unwrap_or(true));
     if !waits && !running {
         // The worker can write its result between the first read and the check.
         install = Record::read(dir);
         if !install.phase.is_final() {
-            fail(dir, install.job, end_reason(install.phase));
+            let reason = end_reason(install.phase);
+            if reason == NO_ROOT_ACCESS
+                && let Some(started) = started.as_mut().filter(|s| s.job == install.job)
+                && started.fall_back(app)
+            {
+                NO_ROOT.store(true, Ordering::Relaxed);
+                return install;
+            }
+            fail(dir, install.job, reason);
             install = Record::read(dir);
         }
     }
     install
 }
+
+const NO_ROOT_ACCESS: &str = "the installer got no root access";
 
 /// The root bootstrap of the worker needs the SDB port of the TV, and `sdbd` serves one computer at a time.
 fn end_reason(phase: Phase) -> &'static str {
@@ -245,7 +288,7 @@ fn end_reason(phase: Phase) -> &'static str {
     if tables.iter().any(|path| std::fs::read_to_string(path).is_ok_and(|table| other_computer(&table))) {
         "another computer uses the SDB connection of the TV"
     } else {
-        "the installer got no root access"
+        NO_ROOT_ACCESS
     }
 }
 
@@ -269,8 +312,8 @@ fn fail(dir: &Path, job: u64, detail: &str) {
     Record::resume(dir, job).fail("unavailable", detail);
 }
 
-fn worker_id(app: &Application) -> String {
-    tizenforge_system_core::id(app.package_id(), "install")
+fn worker_id(app: &Application, entry: &str) -> String {
+    tizenforge_system_core::id(app.package_id(), entry)
 }
 
 /// Returns the reply.
@@ -336,19 +379,23 @@ fn start(
         log::warn!("system: cannot write the state of the installation: {e}");
         "unavailable"
     })?;
-    let mut control = AppControl::new(worker_id(app));
-    control.extra_data = tizenforge_system_core::install::request(job, caller, right.install, request);
+    let data = tizenforge_system_core::install::request(job, caller, right.install, request);
     log::info!("system: job {job} of {caller}");
     // `ask` sends the launch.
-    *started = Some(Started { job, at: Instant::now(), worker: Launch::new(control), dialog: None });
+    let fallback = has_fallback(caller, request).then(|| data.clone());
+    let mut new = Started { job, at: Instant::now(), worker: launch(app, ROOT, data), fallback, dialog: None };
+    if NO_ROOT.load(Ordering::Relaxed) {
+        new.fall_back(app);
+    }
+    *started = Some(new);
     Ok(record.state().clone())
 }
 
 /// Tizen refused the launch of the worker or of the dialog.
-pub fn launch_failed(dir: &Path, started: &mut Option<Started>, launch: LaunchId) {
+pub fn launch_failed(app: &Application, dir: &Path, started: &mut Option<Started>, launch: LaunchId) {
     let Some(s) = started else { return };
     if s.worker.sent == Some(launch) {
-        if !s.worker.again() {
+        if !s.worker.again() && !s.fall_back(app) {
             fail(dir, s.job, "the installer did not start");
             *started = None;
         }
@@ -388,6 +435,17 @@ mod tests {
         assert_eq!(refusal(&other, store, &apps), Some("denied"), "a Tizen app");
         assert_eq!(refusal(&other, Right::ALL, &apps), None);
         std::fs::remove_dir_all(&apps).unwrap();
+    }
+
+    #[test]
+    fn only_root_does_the_requests_of_root_and_the_changes() {
+        let install = InstallRequest::Install { files: Vec::new(), icon: None };
+        let package = || String::from("org.example.app");
+        assert!(has_fallback("org.store", &install));
+        assert!(has_fallback("org.store", &InstallRequest::Remove { package: package() }));
+        assert!(!has_fallback("root:7", &install));
+        assert!(!has_fallback("org.store", &InstallRequest::Disable { package: package() }));
+        assert!(!has_fallback("org.store", &InstallRequest::Enable { package: package() }));
     }
 
     #[test]

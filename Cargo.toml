@@ -22,6 +22,7 @@ tizenforge-system-install = { path = "crates/tizenforge-system-install" }
 tizenforge-system-root = { path = "crates/tizenforge-system-root" }
 tizenforge-system-core = { path = "crates/tizenforge-system-core" }
 tizenforge-apk-wrapper = { git = "https://github.com/TizenForge/apk-wrapper.git" }
+tizenforge-sdb = { git = "https://github.com/TizenForge/sdb.git" }
 sha2 = "0.11"
 log = "0.4"
 libc = "0.2"
