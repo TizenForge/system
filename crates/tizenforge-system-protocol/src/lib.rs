@@ -7,7 +7,7 @@ mod services;
 mod time;
 pub use install::{Action, Apk, Install, InstallRequest, Phase, decode_install, encode_install, valid_id};
 pub use options::{SystemOption, decode_set_option, encode_set_option};
-pub use services::{Service, decode_set_service, encode_set_service};
+pub use services::{Service, ServiceReason, ServiceState, decode_set_service, encode_set_service};
 pub use time::{MAX_TIME_SERVERS, TimeSync, decode_servers, valid_time_server, valid_time_servers};
 
 pub const PORT: &str = "tf.system.v1";
@@ -259,7 +259,8 @@ mod tests {
                     label: "Service A".into(),
                     icon: "/icons/a.png".into(),
                     on: true,
-                    running: true,
+                    state: ServiceState::Running,
+                    reason: None,
                     root: true,
                     required: false,
                     asks: true,
@@ -269,7 +270,8 @@ mod tests {
                     label: String::new(),
                     icon: String::new(),
                     on: false,
-                    running: false,
+                    state: ServiceState::Stopped,
+                    reason: None,
                     root: false,
                     required: true,
                     asks: false,

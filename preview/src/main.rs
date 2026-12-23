@@ -21,7 +21,7 @@ use slint::{ComponentHandle, Timer, TimerMode};
 use std::cell::RefCell;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
-use tizenforge_system_client::{Service as State, TimeSync};
+use tizenforge_system_client::{Service as State, ServiceReason, ServiceState, TimeSync};
 
 struct Scene {
     name: String,
@@ -45,7 +45,8 @@ fn start(scene: &Scene, screen: &mut Screen) -> System {
         label: label.into(),
         icon: icon.into(),
         on: true,
-        running: true,
+        state: ServiceState::Running,
+        reason: None,
         root: icon == BRAND,
         required: false,
         asks: false,
@@ -80,27 +81,27 @@ fn start(scene: &Scene, screen: &mut Screen) -> System {
             ("home", id) => screen.set_home(id.into()),
             ("many", _) => system.services.extend((0..9).map(|i| service(&format!("s{i}"), &format!("Example Service {i}"), ""))),
             ("stopped", _) => {
-                system.services[0].running = false;
-                system.services[3].running = false;
+                (system.services[2].state, system.services[2].reason) = (ServiceState::Failed, Some(ServiceReason::KeepsStopping));
+                (system.services[3].state, system.services[3].reason) = (ServiceState::Failed, Some(ServiceReason::NoRoot));
             },
             // The TV has no root helpers, and the user turned Firewall off.
             ("no-root", _) => {
                 system.services.remove(1);
                 system.services[1].on = false;
+                system.services[1].reason = Some(ServiceReason::UntilRestart);
             },
             ("none", _) => system.services.truncate(2),
             ("cancel", _) => system.cancel = true,
             // The TV has no root helpers, and it starts Firewall itself.
             ("autostart", _) => {
                 system.services.remove(1);
-                system.slow = true;
-                screen.set_helpers(false);
-                screen.set_by_tv(vec!["io.tf.firewall".into()]);
+                system.services[1].on = false;
+                system.services[1].reason = Some(ServiceReason::StartedByTv);
             }
             ("slow", _) => system.slow = true,
             ("off", _) => {
                 system.services[3].on = false;
-                system.services[3].running = false;
+                system.services[3].state = ServiceState::Stopped;
             }
             ("no-time", _) => sync.result = Err("timed out".into()),
             ("no-hold", _) => hold = false,
@@ -127,8 +128,14 @@ impl System {
                 Command::Service(id, on) => {
                     self.services.iter_mut().filter(|service| service.application_id == id).for_each(|service| {
                         service.on = on;
-                        service.running = if self.slow { service.running } else { on };
+                        service.state = match (self.slow, on) {
+                            (true, true) => ServiceState::Starting,
+                            (true, false) => ServiceState::Stopping,
+                            (false, true) => ServiceState::Running,
+                            (false, false) => ServiceState::Stopped,
+                        };
                     });
+                    screen.service_changed(&id);
                     screen.set_services(self.services.clone());
                 }
             }

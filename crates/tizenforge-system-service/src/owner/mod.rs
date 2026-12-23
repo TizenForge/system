@@ -15,6 +15,7 @@ use change::{Change, Pending};
 use home::Fallback;
 pub use request::{Action, dispatch};
 use request::{error, is_client};
+use std::collections::HashMap;
 use std::path::Path;
 use std::time::{Duration, Instant};
 use tizenforge_app::messages::{Message, MessagePort, RemotePort};
@@ -57,6 +58,7 @@ pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
         boot: None,
         clock: Clock::default(),
         keeper: services::Keeper::default(),
+        launched: HashMap::new(),
         ended: Ended::default(),
         services: Vec::new(),
         services_at: Instant::now(),
@@ -170,6 +172,8 @@ struct Owner<'a> {
     jobs: jobs::Jobs,
     clock: Clock,
     keeper: services::Keeper,
+    /// The last start of each service by this service.
+    launched: HashMap<String, Instant>,
     ended: Ended,
     /// The services to keep running, and the time of the next check for ended ones.
     services: Vec<String>,

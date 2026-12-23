@@ -5,13 +5,10 @@ use slint::{Model, ModelRc, VecModel};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
 use tizenforge_packages::HomeApp;
 use tizenforge_system::UiSound;
-use tizenforge_system_client::{Service, TimeSync, valid_time_server};
+use tizenforge_system_client::{Service, ServiceReason, ServiceState, TimeSync, valid_time_server};
 
-/// A service can need this time to start or to end after a change.
-const CHANGE: Duration = Duration::from_secs(20);
 /// The service rows on the screen.
 const VIEW: usize = 8;
 const PITCH: f32 = 92.0;
@@ -70,12 +67,6 @@ pub struct App {
     pub icon: PathBuf,
 }
 
-/// A change that System did not finish yet.
-struct Change {
-    on: bool,
-    since: Instant,
-}
-
 pub struct Screen {
     ui: AppWindow,
     /// The Launcher of the site.
@@ -83,11 +74,8 @@ pub struct Screen {
     pictures: Pictures,
     /// `None` before the first answer of System.
     services: Option<Vec<Service>>,
-    changes: HashMap<String, Change>,
-    /// The services that are off, but that the TV itself starts at boot.
-    by_tv: Vec<String>,
-    /// The root helpers are on the TV. Without them, nothing ends a service that the user turns off.
-    helpers: bool,
+    /// The new states of the services that System did not confirm yet.
+    changes: HashMap<String, bool>,
     home: Option<String>,
     apps: Vec<App>,
     /// A long press of Home opens Samsung Home.
@@ -108,29 +96,31 @@ pub struct Screen {
     commands: Vec<Command>,
 }
 
-/// A change that this app did not request, or that the user confirmed on the question: a service starts or ends.
-fn begins(old: &Service, new: &Service) -> Option<bool> {
-    match (new.on, new.running) {
-        (true, false) if old.running || !old.on => Some(true),
-        (false, true) if old.on => Some(false),
-        _ => None,
+/// The text below the clock while a service is selected whose state is not the wish of the user.
+fn explain(reason: ServiceReason) -> &'static str {
+    match reason {
+        ServiceReason::KeepsStopping => "This service stopped several times soon after its start. TizenForge System tries again.",
+        ServiceReason::NoRoot => "This service needs root, and it gets no root access on this TV now.",
+        ServiceReason::UntilRestart => "This service is off. It ends when the TV restarts.",
+        ServiceReason::StartedByTv => {
+            "The TV starts this service itself, and only root can change that. To finish, install it again from your PC with tizenforge install --no-autostart. Its data stays."
+        }
     }
 }
 
-const BY_TV: &str = "The TV starts this service itself, and only root can change that. To finish, install it again from your PC with tizenforge install --no-autostart. Its data stays.";
-
-/// The text beside the switch. `change` is the state that the service gets now.
-fn state(service: &Service, change: Option<bool>, by_tv: bool) -> &'static str {
-    match (change, service.on, service.running) {
-        (Some(true), ..) => "Starting",
-        (Some(false), ..) => "Stopping",
-        (None, true, true) => "Running",
-        (None, true, false) => "Not running",
-        (None, false, true) if by_tv => "The TV starts it",
-        // Without the root helpers, the service runs until the next start of the TV.
-        (None, false, true) => "Off after a restart",
-        (None, false, false) => "",
+/// The text beside the switch.
+fn text(state: ServiceState) -> &'static str {
+    match state {
+        ServiceState::Stopped => "",
+        ServiceState::Starting => "Starting",
+        ServiceState::Running => "Running",
+        ServiceState::Stopping => "Stopping",
+        ServiceState::Failed => "Failed",
     }
+}
+
+fn works(state: ServiceState) -> bool {
+    matches!(state, ServiceState::Starting | ServiceState::Stopping)
 }
 
 /// The current app, the launcher, Samsung Home, and then the other apps in the order of `apps`.
@@ -176,8 +166,6 @@ impl Screen {
             pictures: Pictures::new(),
             services: None,
             changes: HashMap::new(),
-            by_tv: Vec::new(),
-            helpers: true,
             home: None,
             apps: Vec::new(),
             hold: false,
@@ -206,13 +194,11 @@ impl Screen {
 
     /// Tells if a service starts or ends now.
     pub fn changes(&self) -> bool {
-        !self.changes.is_empty()
+        !self.changes.is_empty() || self.services.iter().flatten().any(|service| works(service.state))
     }
 
     pub fn tick(&mut self) {
-        let count = self.changes.len();
-        self.changes.retain(|_, change| change.since.elapsed() < CHANGE);
-        if self.pictures.step() || self.changes.len() != count {
+        if self.pictures.step() {
             self.show();
         }
     }
@@ -264,14 +250,6 @@ impl Screen {
         self.show();
     }
 
-    pub fn set_by_tv(&mut self, services: Vec<String>) {
-        self.by_tv = services;
-    }
-
-    pub fn set_helpers(&mut self, helpers: bool) {
-        self.helpers = helpers;
-    }
-
     pub fn set_services(&mut self, services: Vec<Service>) {
         if self.focus == Focus::Services && services.iter().all(|service| service.required) {
             self.focus = Focus::Home;
@@ -281,20 +259,14 @@ impl Screen {
         if let Some(index) = services.iter().position(|service| Some(&service.application_id) == selected.as_ref()) {
             self.index = index;
         }
-        let helpers = self.helpers;
-        self.changes.retain(|id, change| {
-            let waits = |service: &Service| service.on != change.on || (service.running != change.on && (change.on || helpers));
-            services.iter().any(|service| service.application_id == *id && waits(service))
-        });
-        for new in &services {
-            let old = self.services.iter().flatten().find(|old| old.application_id == new.application_id);
-            if let Some(on) = old.and_then(|old| begins(old, new)).filter(|on| *on || helpers) {
-                self.changes.entry(new.application_id.clone()).or_insert(Change { on, since: Instant::now() });
-            }
-        }
         self.services = Some(services);
         self.select(self.index);
         self.show();
+    }
+
+    /// System confirmed the change, and its next list has the new state.
+    pub fn service_changed(&mut self, id: &str) {
+        self.changes.remove(id);
     }
 
     /// The end of the request for a service. The user can also refuse it.
@@ -437,10 +409,10 @@ impl Screen {
             return false;
         };
         let id = service.application_id.clone();
-        let on = !self.changes.get(&id).map_or(service.on, |change| change.on);
+        let on = !self.changes.get(&id).copied().unwrap_or(service.on);
         // System asks before it turns off a service with a warning, so the switch must wait for the answer.
         if on || !service.asks {
-            self.changes.insert(id.clone(), Change { on, since: Instant::now() });
+            self.changes.insert(id.clone(), on);
         }
         self.commands.push(Command::Service(id, on));
         true
@@ -467,10 +439,10 @@ impl Screen {
             ui.set_clock_note(note.into());
         }
         ui.set_typing(self.typing);
-        let selected = self.services.as_ref().and_then(|services| services.get(self.index)).map(|service| &service.application_id);
-        let by_tv = selected.is_some_and(|id| self.by_tv.contains(id) && !self.changes.contains_key(id));
-        let text = if self.problem.is_empty() && self.focus == Focus::Services && by_tv { BY_TV } else { &self.problem };
-        ui.set_problem(text.into());
+        let selected = self.services.as_ref().and_then(|services| services.get(self.index));
+        let selected = selected.filter(|service| self.focus == Focus::Services && !self.changes.contains_key(&service.application_id));
+        let reason = selected.and_then(|service| service.reason).map_or("", explain);
+        ui.set_problem(if self.problem.is_empty() { reason } else { &self.problem }.into());
         ui.set_note(match &self.services {
             Some(services) if services.iter().all(|service| service.required) => {
                 "No other app has a service that starts with the TV.".into()
@@ -482,14 +454,20 @@ impl Screen {
             .iter()
             .flatten()
             .map(|service| {
-                let change = self.changes.get(&service.application_id).map(|change| change.on);
+                let change = self.changes.get(&service.application_id).copied();
+                let state = match change {
+                    Some(true) => ServiceState::Starting,
+                    Some(false) => ServiceState::Stopping,
+                    None => service.state,
+                };
                 ServiceData {
                     name: service.label.as_str().into(),
                     picture: self.pictures.get(service.icon.as_ref(), &service.label),
                     on: change.unwrap_or(service.on),
-                    state: state(service, change, self.by_tv.contains(&service.application_id)).into(),
-                    busy: change.is_some(),
-                    warn: change.is_none() && !service.running,
+                    state: text(state).into(),
+                    busy: works(state),
+                    good: state == ServiceState::Running,
+                    warn: state == ServiceState::Failed,
                     root: service.root,
                     required: service.required,
                 }
@@ -540,31 +518,6 @@ fn update<T: Clone + PartialEq + 'static>(model: &VecModel<T>, rows: Vec<T>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_service_that_starts_again_never_shows_as_stopped() {
-        let service = |on, running| Service {
-            application_id: "a".into(),
-            label: "A".into(),
-            icon: String::new(),
-            on,
-            running,
-            root: false,
-            required: false,
-            asks: false,
-        };
-        let (runs, starts, ends, off) = (service(true, true), service(true, false), service(false, true), service(false, false));
-        assert_eq!(begins(&runs, &starts), Some(true));
-        assert_eq!(begins(&ends, &starts), Some(true));
-        assert_eq!(begins(&runs, &ends), Some(false));
-        assert_eq!((begins(&starts, &starts), begins(&starts, &runs), begins(&ends, &off)), (None, None, None));
-        assert_eq!(state(&runs, Some(true), false), "Starting", "the old process");
-        assert_eq!(
-            [&runs, &starts, &ends, &off].map(|service| state(service, None, false)),
-            ["Running", "Not running", "Off after a restart", ""]
-        );
-        assert_eq!(state(&ends, None, true), "The TV starts it");
-    }
 
     #[test]
     fn the_clock_shows_the_server_that_answered() {

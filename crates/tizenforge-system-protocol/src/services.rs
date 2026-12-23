@@ -2,6 +2,59 @@
 use crate::{Request, encode_request, valid_id};
 use tizenforge_app::Bundle;
 
+/// What the process of a service does now. `Service::on` is the wish of the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServiceState {
+    /// No process, and System does not start one.
+    Stopped,
+    /// System starts it, also again after an end.
+    Starting,
+    Running,
+    /// The user turned it off, and System ends it.
+    Stopping,
+    /// It must run, but it does not stay.
+    Failed,
+}
+
+/// Why the state is not the wish of the user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ServiceReason {
+    /// It ended several times in a row soon after the start. System tries again with longer waits.
+    KeepsStopping,
+    NoRoot,
+    /// Only the next start of the TV ends it.
+    UntilRestart,
+    /// The TV starts it itself at boot, and only root can change this.
+    StartedByTv,
+}
+
+impl ServiceState {
+    const ALL: [Self; 5] = [Self::Stopped, Self::Starting, Self::Running, Self::Stopping, Self::Failed];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Stopped => "stopped",
+            Self::Starting => "starting",
+            Self::Running => "running",
+            Self::Stopping => "stopping",
+            Self::Failed => "failed",
+        }
+    }
+}
+
+impl ServiceReason {
+    const ALL: [Self; 4] = [Self::KeepsStopping, Self::NoRoot, Self::UntilRestart, Self::StartedByTv];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::KeepsStopping => "keeps-stopping",
+            Self::NoRoot => "no-root",
+            Self::UntilRestart => "until-restart",
+            Self::StartedByTv => "started-by-tv",
+        }
+    }
+}
+
 /// A service of an installed package that starts at boot. One entry stands for all services of System.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Service {
@@ -11,7 +64,8 @@ pub struct Service {
     pub icon: String,
     /// False for a service that the user turned off.
     pub on: bool,
-    pub running: bool,
+    pub state: ServiceState,
+    pub reason: Option<ServiceReason>,
     /// The package declares that this service runs as root.
     pub root: bool,
     /// The user cannot turn off this service.
@@ -33,12 +87,14 @@ pub fn decode_set_service(data: &Bundle) -> Option<(String, bool)> {
     Some((app.into(), data.get("on")?.parse().ok()?))
 }
 
-/// One line for each service: the ID, `on`, `running`, `root`, `required`, `asks`, the icon and the label, with a tab between them.
+/// One line for each service: the ID, `on`, the state, the reason, `root`, `required`, `asks`, the icon and the label, with a
+/// tab between them. The reason can be empty.
 pub(crate) fn to_text(services: &[Service]) -> String {
     let plain = |text: &str| text.replace(char::is_control, " ");
     let line = |s: &Service| {
         let (icon, label) = (plain(&s.icon), plain(&s.label));
-        format!("{}\t{}\t{}\t{}\t{}\t{}\t{icon}\t{label}\n", s.application_id, s.on, s.running, s.root, s.required, s.asks)
+        let (id, state, reason) = (&s.application_id, s.state.name(), s.reason.map_or("", ServiceReason::name));
+        format!("{id}\t{}\t{state}\t{reason}\t{}\t{}\t{}\t{icon}\t{label}\n", s.on, s.root, s.required, s.asks)
     };
     services.iter().map(line).collect()
 }
@@ -46,11 +102,19 @@ pub(crate) fn to_text(services: &[Service]) -> String {
 pub(crate) fn from_text(text: &str) -> Option<Vec<Service>> {
     text.lines()
         .map(|line| {
-            let mut fields = line.splitn(8, '\t');
+            let mut fields = line.splitn(9, '\t');
             Some(Service {
                 application_id: fields.next()?.into(),
                 on: fields.next()?.parse().ok()?,
-                running: fields.next()?.parse().ok()?,
+                state: {
+                    let name = fields.next()?;
+                    ServiceState::ALL.into_iter().find(|state| state.name() == name)?
+                },
+                // A newer System can have more reasons.
+                reason: {
+                    let name = fields.next()?;
+                    ServiceReason::ALL.into_iter().find(|reason| reason.name() == name)
+                },
                 root: fields.next()?.parse().ok()?,
                 required: fields.next()?.parse().ok()?,
                 asks: fields.next()?.parse().ok()?,
@@ -81,7 +145,8 @@ mod tests {
             label: label.into(),
             icon: String::new(),
             on: true,
-            running: false,
+            state: ServiceState::Failed,
+            reason: Some(ServiceReason::NoRoot),
             root: true,
             required: false,
             asks: true,

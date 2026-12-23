@@ -85,11 +85,11 @@ Cancel and Back. The settings of the TV itself are not here, because each app ca
 ## Turn a service on or off
 
 The request `services.set` has the app ID of a service in `app` and `true` or `false` in `on`. The reply to both requests has
-`result` `services` and the list in `services`. Each line is one service: the ID, `true` or `false` for on, `true` or `false`
-for running, `true` or `false` for root, `true` or `false` for required, `true` or `false` for a question before each turn off, the path of the icon, and the label, with a tab
+`result` `services` and the list in `services`. Each line is one service: the ID, `true` or `false` for on, the state,
+the reason, `true` or `false` for root, `true` or `false` for required, `true` or `false` for a question before each turn off, the path of the icon, and the label, with a tab
 between them. The first line stands for the services of System. With the root helpers, the second line stands for their services. Both are required, so a change of them gives `invalid`. The reply to a change comes before the service
 starts or ends, so read the list again. [Services that the user turned off](services.md#services-that-the-user-turned-off)
-describes which services the list has.
+describes which services the list has, and the states and the reasons.
 
 ## End an app
 

@@ -70,6 +70,11 @@ pub fn expects_root(app: &Application) -> bool {
     has_root(app) && !NO_ROOT.load(Ordering::Relaxed)
 }
 
+/// True when a root helper got no root since the start of this service.
+pub fn no_root() -> bool {
+    NO_ROOT.load(Ordering::Relaxed)
+}
+
 /// A root helper ended without an answer. True when the reason is not another computer, which also blocks SDB.
 pub fn lost_root() -> bool {
     let lost = end_reason(Phase::Queued) == NO_ROOT_ACCESS;

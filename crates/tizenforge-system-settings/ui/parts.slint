@@ -7,6 +7,8 @@ export struct Service {
     state: string,
     // The service starts or ends now.
     busy: bool,
+    // The service runs.
+    good: bool,
     // The state is a problem.
     warn: bool,
     root: bool,
@@ -38,6 +40,7 @@ component Row inherits Rectangle {
     in property <string> state;
     in property <color> state-color;
     in property <bool> busy;
+    in property <bool> good;
     width: Place.right-width;
     height: Theme.row;
     border-radius: Theme.radius;
@@ -81,6 +84,24 @@ component Row inherits Rectangle {
             alignment: center;
             Spinner { ink: root.state-color; }
         }
+        if root.good: VerticalLayout {
+            alignment: center;
+            // The same signal as in the app of TizenForge Root.
+            Rectangle {
+                width: 20px;
+                height: 20px;
+                border-radius: 10px;
+                background: root.state-color.with-alpha(0.14);
+                Rectangle {
+                    x: 5px;
+                    y: 5px;
+                    width: 10px;
+                    height: 10px;
+                    border-radius: 5px;
+                    background: root.state-color;
+                }
+            }
+        }
         if root.state != "": Label {
             text: root.state;
             font-size: Theme.note;
@@ -107,7 +128,8 @@ export component ServiceRow inherits Row {
     detail: root.data.required ? "Part of TizenForge" : "";
     state: root.data.state;
     busy: root.data.busy;
-    state-color: root.data.warn ? (root.focused ? Theme.ink : Theme.accent) : (root.focused ? Theme.ink-soft : Theme.dim);
+    good: root.data.good;
+    state-color: root.data.good ? (root.focused ? Theme.ink : Theme.good) : root.data.warn ? (root.focused ? Theme.ink : Theme.accent) : (root.focused ? Theme.ink-soft : Theme.dim);
     Switch {
         checked: root.data.on;
         focused: root.focused;

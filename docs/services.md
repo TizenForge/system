@@ -273,8 +273,22 @@ TizenForge needs these services. It shows "Running" only when each service of Sy
 of the root helpers, a second row "System Service" with the mark "Root" shows the same for that package.
 The other services of TizenForge are below it, then the add-ons, and then the services of other apps. Each part has the order of the names.
 
-After a change, the row shows "Starting" or "Stopping" with an animation for at most 20 seconds. The old process of a service can still
-run when the user turns the service on again. The owner service does not count this process, so the row does not show "Running" too early.
+The switch is the choice of the user, and the text beside it is what the process does now. The owner service decides the state, and
+the page only shows it:
+
+| State | Text | Meaning |
+| --- | --- | --- |
+| `stopped` | None | The service has no process, and System does not start one. A service of another developer also has this state after its end |
+| `starting` | Starting | System starts it, also again after an end |
+| `running` | Running | It has a process |
+| `stopping` | Stopping | The user turned it off, and the root helper ends it |
+| `failed` | Failed | The user wants it, but it does not stay |
+
+A state can have a reason, and the page explains it while the row is selected. `keeps-stopping`: it ended three times in a row soon
+after its start, and it did not run for a minute since then. The starts continue, see [Services that end](home.md#services-that-end).
+`no-root`: the same, for a service that needs root on a TV where a root helper got none. `until-restart` and `started-by-tv` are for a
+service that is off and still runs, see below. The old process of a service can still run when the user turns the service on again.
+The owner service does not count this process.
 
 The mark "Root" shows that the package declares a root service in the metadata key `tizenforge.loader.context` of the loader.
 An app can also get root in another way, for example through a bug of the TV. So a row without the mark does not prove that the service
@@ -290,11 +304,11 @@ The TV ends the service without a terminate request. A root service still gets `
 cleanup. A service in the owner context gets no time.
 
 Startup reads the same file and does not start a service in it. Without the root helpers, a service that the user turned off runs
-until the next start of the TV, and its row shows "Off after a restart".
+until the next start of the TV, and its row shows "Running" with the switch off.
 
 A service can also have the on-boot flag in the package database, for example from an installation with root. The TV then starts it
-itself, and only root can remove the flag. This matters on a TV that lost root after a firmware update. The row then shows
-"The TV starts it", and the page tells what to do. An installation of the package over the present one removes the flag and keeps the
+itself, and only root can remove the flag. This matters on a TV that lost root after a firmware update. The page
+then tells what to do. An installation of the package over the present one removes the flag and keeps the
 data: `tizenforge install --no-autostart <package>`. The service is then off, because the owner service saved the choice before. An
 uninstall deletes the data.
 

@@ -7,13 +7,17 @@ use std::time::{Duration, Instant};
 use tizenforge_packages::{ApplicationComponentType, ApplicationInfo, ApplicationManager};
 use tizenforge_system_boot::{ON_BOOT, off_warning, starts_at_boot};
 use tizenforge_system_core::root_package;
-use tizenforge_system_protocol::Service;
+use tizenforge_system_protocol::{Service, ServiceReason, ServiceState};
 
 /// The first wait before a start. Each start that ends before [`STABLE`] doubles it.
 const FIRST: Duration = Duration::from_secs(2);
 const LONGEST: Duration = Duration::from_secs(10 * 60);
 /// A service that runs this long gets the short wait again.
 const STABLE: Duration = Duration::from_secs(10 * 60);
+/// After this number of quick ends in a row, the service failed. The starts continue.
+const FAILS: u32 = 3;
+/// A service that failed must run this long before it counts as running.
+const SETTLED: Duration = Duration::from_secs(60);
 /// The loader writes the context of a service in this metadata.
 const CONTEXT: &str = "tizenforge.loader.context";
 
@@ -45,6 +49,17 @@ impl Keeper {
     /// A check of all services, for example at the start of the owner service. It does not change the waits.
     pub fn check(&mut self, id: &str, at: Instant) {
         self.entries.entry(id.to_string()).or_default().due.get_or_insert(at);
+    }
+
+    /// True for a service that ends again and again soon after its start.
+    pub fn fails(&self, id: &str, now: Instant) -> bool {
+        let quick = |entry: &Entry| entry.quick >= FAILS && entry.started.is_some_and(|at| now.saturating_duration_since(at) < SETTLED);
+        self.entries.get(id).is_some_and(|entry| quick(entry) || (entry.quick >= FAILS && entry.due.is_some()))
+    }
+
+    /// The user turned the service on or off, so the old ends do not count.
+    pub fn forget(&mut self, id: &str) {
+        self.entries.remove(id);
     }
 
     pub fn due(&self) -> Option<Instant> {
@@ -108,18 +123,56 @@ fn is_system(package: &str, prefix: &str) -> bool {
 }
 
 /// A service can also get root in another way, so false does not prove that it has no root.
-fn declares_root(app: &ApplicationInfo) -> bool {
+pub fn declares_root(app: &ApplicationInfo) -> bool {
     app.metadata.get(CONTEXT).is_some_and(|context| context == "root" || context.starts_with("exact:uid=0;"))
 }
 
-/// One entry for all services of a package of System that start at boot. It runs only when all of them run.
-fn system(package: String, label: &str, apps: &[ApplicationInfo], running: impl Fn(&str) -> bool) -> Service {
+/// What the owner service knows about one service.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Facts {
+    pub on: bool,
+    pub running: bool,
+    /// System keeps it running, or started it some seconds ago.
+    pub starts: bool,
+    pub fails: bool,
+    /// The root worker ends it now.
+    pub ends: bool,
+    /// The TV starts it at boot.
+    pub flag: bool,
+    /// It needs root, and a root helper got none.
+    pub no_root: bool,
+}
+
+pub fn state(facts: Facts) -> (ServiceState, Option<ServiceReason>) {
+    match facts {
+        Facts { on: true, fails: true, no_root, .. } => {
+            (ServiceState::Failed, Some(if no_root { ServiceReason::NoRoot } else { ServiceReason::KeepsStopping }))
+        }
+        Facts { on: true, running: true, .. } => (ServiceState::Running, None),
+        Facts { on: true, starts: true, .. } => (ServiceState::Starting, None),
+        Facts { running: false, .. } => (ServiceState::Stopped, None),
+        Facts { ends: true, .. } => (ServiceState::Stopping, None),
+        Facts { flag: true, .. } => (ServiceState::Running, Some(ServiceReason::StartedByTv)),
+        _ => (ServiceState::Running, Some(ServiceReason::UntilRestart)),
+    }
+}
+
+/// One entry for all services of a package of System that start at boot. It has the first state that is not `Running`.
+fn system(
+    package: String,
+    label: &str,
+    apps: &[ApplicationInfo],
+    state: impl Fn(&ApplicationInfo) -> (ServiceState, Option<ServiceReason>),
+) -> Service {
     let own = || apps.iter().filter(|app| app.package_id == package);
+    let states = own().filter(|app| starts_at_boot(app)).map(state);
+    let (state, reason) = states.max_by_key(|(state, _)| *state != ServiceState::Running).unwrap_or((ServiceState::Running, None));
     Service {
         label: label.into(),
         icon: String::new(),
         on: true,
-        running: own().filter(|app| starts_at_boot(app)).all(|app| running(&app.application_id)),
+        state,
+        reason,
         root: own().any(declares_root),
         required: true,
         asks: false,
@@ -152,32 +205,42 @@ fn rank(id: &str, prefix: &str) -> u8 {
     }
 }
 
-/// The services with their state: the entry of System, and then the others by their rank and label. The worker ends the
-/// services in `ending` now.
-pub fn states(prefix: &str, off: &Off, ending: &[String]) -> Option<Vec<Service>> {
+/// The services with their state: the entry of System, and then the others by their rank and label. `facts` completes
+/// what the owner service knows about a service.
+pub fn states(prefix: &str, off: &Off, ending: &[String], facts: impl Fn(&ApplicationInfo, Facts) -> Facts) -> Option<Vec<Service>> {
     let (enabled, disabled) = apps()?;
     let runs = |id: &str| ApplicationManager::is_running(id).unwrap_or(false);
+    let look = |app: &ApplicationInfo, on: bool, running: bool| {
+        let known = Facts { on, running, flag: app.is_on_boot, ..Facts::default() };
+        state(facts(app, known))
+    };
+    let part = |app: &ApplicationInfo| look(app, true, runs(&app.application_id));
     let package = format!("{prefix}.system");
     let root = root_package(&package);
     let has_root = enabled.iter().any(|app| app.package_id == root);
-    let root = has_root.then(|| system(root, "System Service", &enabled, runs));
-    let own = system(package, "System Service", &enabled, runs);
+    let root = has_root.then(|| system(root, "System Service", &enabled, part));
+    let own = system(package, "System Service", &enabled, part);
     let ends = enabled.iter().map(|app| ending.contains(&app.application_id)).chain(disabled.iter().map(|_| true)).collect::<Vec<_>>();
     let mut services: Vec<Service> = enabled
         .into_iter()
         .chain(disabled)
         .zip(ends)
         .filter(|(app, _)| listed(app, prefix))
-        .map(|(app, ends)| Service {
-            on: !off.contains(&app.application_id),
+        .map(|(app, ends)| {
+            let on = !off.contains(&app.application_id);
             // The old process of a service that starts again does not count.
-            running: runs(&app.application_id) && !(ends && !off.contains(&app.application_id)),
-            root: declares_root(&app),
-            required: false,
-            asks: off_warning(&app).is_some(),
-            label: if app.label.trim().is_empty() { app.application_id.clone() } else { app.label },
-            icon: app.icon_path.to_string_lossy().into(),
-            application_id: app.application_id,
+            let (state, reason) = look(&app, on, runs(&app.application_id) && !(ends && on));
+            Service {
+                on,
+                state,
+                reason,
+                root: declares_root(&app),
+                required: false,
+                asks: off_warning(&app).is_some(),
+                label: if app.label.trim().is_empty() { app.application_id.clone() } else { app.label },
+                icon: app.icon_path.to_string_lossy().into(),
+                application_id: app.application_id,
+            }
         })
         .collect();
     services.sort_by_cached_key(|service| {
@@ -247,15 +310,57 @@ mod tests {
         let mut worker = service("io.tf.system.root.time", false, false);
         worker.metadata.insert(CONTEXT.into(), "root".into());
         let apps = [owner, service("io.tf.system.root.keys", true, true), worker, service("io.tf.sshd.main", true, true)];
-        let state = |package: &str, stopped: &str| system(package.into(), "System", &apps, |id| id != stopped);
+        let state = |package: &str, stopped: &str| {
+            let state = |app: &ApplicationInfo| match app.application_id != stopped {
+                true => (ServiceState::Running, None),
+                false => (ServiceState::Failed, Some(ServiceReason::KeepsStopping)),
+            };
+            system(package.into(), "System", &apps, state)
+        };
+        let runs = |package: &str, stopped: &str| state(package, stopped).state == ServiceState::Running;
         let (own, root) = ("io.tf.system", "io.tf.system.root");
-        assert!(state(root, "io.tf.system.root.time").running, "a worker runs only when there is work");
-        assert!(!state(root, "io.tf.system.root.keys").running);
-        assert!(state(own, "io.tf.system.root.keys").running, "System works without its root helpers");
-        assert!(state(own, "io.tf.sshd.main").running && !state(own, own).running);
+        assert!(runs(root, "io.tf.system.root.time"), "a worker runs only when there is work");
+        assert!(!runs(root, "io.tf.system.root.keys"));
+        assert!(runs(own, "io.tf.system.root.keys"), "System works without its root helpers");
+        assert!(runs(own, "io.tf.sshd.main") && !runs(own, own));
         assert!(state(root, "").root && !state(own, "").root);
         assert!(state(own, "").required && state(own, "").on);
         assert_eq!(state(own, "").application_id, own);
+    }
+
+    #[test]
+    fn the_state_tells_what_the_process_does() {
+        let on = Facts { on: true, ..Facts::default() };
+        assert_eq!(state(Facts { running: true, flag: true, ..on }), (ServiceState::Running, None));
+        assert_eq!(state(Facts { starts: true, ..on }), (ServiceState::Starting, None));
+        assert_eq!(state(on), (ServiceState::Stopped, None), "a service of another developer ended");
+        let fails = Facts { fails: true, starts: true, ..on };
+        assert_eq!(state(fails), (ServiceState::Failed, Some(ServiceReason::KeepsStopping)));
+        assert_eq!(state(Facts { running: true, ..fails }).0, ServiceState::Failed, "it runs for some seconds only");
+        assert_eq!(state(Facts { no_root: true, ..fails }).1, Some(ServiceReason::NoRoot));
+        let off = Facts { running: true, ..Facts::default() };
+        assert_eq!(state(Facts { ends: true, flag: true, ..off }), (ServiceState::Stopping, None));
+        assert_eq!(state(Facts { flag: true, ..off }), (ServiceState::Running, Some(ServiceReason::StartedByTv)));
+        assert_eq!(state(off), (ServiceState::Running, Some(ServiceReason::UntilRestart)));
+        assert_eq!(state(Facts { running: false, flag: true, ..off }), (ServiceState::Stopped, None));
+    }
+
+    #[test]
+    fn a_service_fails_after_three_quick_ends_until_it_runs_for_a_minute() {
+        let mut now = Instant::now();
+        let mut keeper = Keeper::default();
+        for fails in [false, false, true] {
+            keeper.ended("svc", None, now);
+            now = keeper.due().unwrap();
+            keeper.take(now);
+            now += Duration::from_secs(1);
+            assert_eq!(keeper.fails("svc", now), fails);
+        }
+        assert!(!keeper.fails("svc", now + SETTLED));
+        keeper.ended("svc", None, now);
+        assert!(keeper.fails("svc", now + SETTLED), "it waits for the next start");
+        keeper.forget("svc");
+        assert!(!keeper.fails("svc", now));
     }
 
     #[test]

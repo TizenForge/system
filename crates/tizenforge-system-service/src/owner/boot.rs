@@ -2,11 +2,11 @@
 use super::request::error;
 use super::{ATTEMPTS, IDLE, Owner};
 use crate::ask::Question;
-use crate::{jobs, services};
+use crate::{installer, jobs, services};
 use std::time::{Duration, Instant};
 use tizenforge_app::messages::RemotePort;
 use tizenforge_packages::{ApplicationInfo, ApplicationManager, PackageEventType};
-use tizenforge_system_protocol::{Response, encode};
+use tizenforge_system_protocol::{Response, Service, encode};
 
 /// At boot, Startup starts the services, and AMD starts them about 30 seconds after the Home app.
 const SERVICES_CHECK: Duration = Duration::from_secs(90);
@@ -118,6 +118,7 @@ impl Owner<'_> {
         }
         if self.switch.attempts == ATTEMPTS {
             log::warn!("system: the TV did not turn off {disable:?} and turn on {enable:?}");
+            installer::lost_root();
             self.switch = Switch::default();
             return;
         }
@@ -128,10 +129,26 @@ impl Owner<'_> {
         self.switch.ending = disable;
     }
 
+    fn service_states(&self) -> Option<Vec<Service>> {
+        let now = Instant::now();
+        let helpers = jobs::has_root(self.app);
+        services::states(&self.prefix, &self.off, &self.switch.ending, |app, facts| {
+            let id = &app.application_id;
+            let launched = self.launched.get(id).is_some_and(|at| now.saturating_duration_since(*at) < SERVICE_START);
+            services::Facts {
+                starts: launched || self.switch.start.contains(id) || self.is_kept(id),
+                fails: self.keeper.fails(id, now),
+                ends: helpers && self.switch.due.is_some(),
+                no_root: services::declares_root(app) && installer::no_root(),
+                ..facts
+            }
+        })
+    }
+
     pub(super) fn send_services(&self, id: u64, remote: &RemotePort) {
         self.send(
             remote,
-            match services::states(&self.prefix, &self.off, &self.switch.ending) {
+            match self.service_states() {
                 Some(services) => encode(id, Response::Services(services)),
                 None => error(id, "unavailable"),
             },
@@ -140,7 +157,7 @@ impl Owner<'_> {
 
     /// The user must confirm a request of another app, and the end of a service that gives a warning.
     pub(super) fn ask_service(&mut self, id: u64, service: String, on: bool, remote: RemotePort) {
-        let Some(states) = services::states(&self.prefix, &self.off, &self.switch.ending) else {
+        let Some(states) = self.service_states() else {
             return self.send(&remote, error(id, "unavailable"));
         };
         let Some(state) = states.into_iter().find(|state| state.application_id == service && !state.required) else {
@@ -161,6 +178,7 @@ impl Owner<'_> {
             return self.send(remote, error(id, "unavailable"));
         }
         log::info!("system: {} turned {service} {}", remote.application_id, if on { "on" } else { "off" });
+        self.keeper.forget(service);
         self.switch.start.retain(|other| other != service);
         if on {
             self.switch.start.push(service.into());
@@ -204,6 +222,7 @@ impl Owner<'_> {
 
     pub(super) fn start_service(&mut self, id: &str) {
         self.services_at = self.services_at.min(Instant::now() + SERVICE_START);
+        self.launched.insert(id.into(), Instant::now());
         match tizenforge_system_boot::start_service(self.app, id) {
             Ok(launch) => log::info!("system: {launch:?} starts {id}"),
             Err(e) => log::warn!("system: cannot start {id}: {e}"),

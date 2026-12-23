@@ -5,8 +5,8 @@ use tizenforge_app::{
 };
 use tizenforge_packages::ApplicationManager;
 pub use tizenforge_system_protocol::{
-    Action, Apk, Install, InstallRequest, MAX_TIME_SERVERS, Phase, Request, Response, Service, SystemOption, TimeSync, valid_time_server,
-    valid_time_servers,
+    Action, Apk, Install, InstallRequest, MAX_TIME_SERVERS, Phase, Request, Response, Service, ServiceReason, ServiceState, SystemOption,
+    TimeSync, valid_time_server, valid_time_servers,
 };
 use tizenforge_system_protocol::{
     METADATA, PORT, REPLIES, decode, encode_close, encode_request, encode_set_option, encode_set_service, encode_set_time, encode_use_app,
