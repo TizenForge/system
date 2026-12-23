@@ -14,9 +14,19 @@ use std::path::PathBuf;
 use std::time::Duration;
 use tizenforge_system_install::Places;
 
-/// The app ID of a worker.
+/// The app ID of a worker in the package of the owner service.
 pub fn id(package: &str, entry: &str) -> String {
     format!("{package}.{entry}")
+}
+
+/// The package with the root helpers of this System package. It is optional.
+pub fn root_package(system: &str) -> String {
+    format!("{system}.root")
+}
+
+/// The app ID of a root helper.
+pub fn root_id(system: &str, entry: &str) -> String {
+    id(&root_package(system), entry)
 }
 
 /// True for a request of the owner service. Its app ID is the ID of its package.

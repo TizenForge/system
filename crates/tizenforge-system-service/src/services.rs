@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 use tizenforge_packages::{ApplicationComponentType, ApplicationInfo, ApplicationManager};
 use tizenforge_system_boot::{ON_BOOT, off_warning, starts_at_boot};
+use tizenforge_system_core::root_package;
 use tizenforge_system_protocol::Service;
 
 /// The first wait before a start. Each start that ends before [`STABLE`] doubles it.
@@ -98,7 +99,12 @@ pub fn is_kept(id: &str, prefix: &str, own: &str) -> bool {
 fn listed(app: &ApplicationInfo, prefix: &str) -> bool {
     // A Samsung app that the TV installed or updated from the store is not a preloaded app.
     let samsung = app.package_id.starts_with("com.samsung.");
-    starts_at_boot(app) && !app.is_preload && !samsung && app.package_id != format!("{prefix}.system")
+    starts_at_boot(app) && !app.is_preload && !samsung && !is_system(&app.package_id, prefix)
+}
+
+fn is_system(package: &str, prefix: &str) -> bool {
+    let system = format!("{prefix}.system");
+    package == system || package == root_package(&system)
 }
 
 /// A service can also get root in another way, so false does not prove that it has no root.
@@ -106,12 +112,11 @@ fn declares_root(app: &ApplicationInfo) -> bool {
     app.metadata.get(CONTEXT).is_some_and(|context| context == "root" || context.starts_with("exact:uid=0;"))
 }
 
-/// One entry for all services of System that start at boot. It runs only when all of them run.
-fn system(prefix: &str, apps: &[ApplicationInfo], running: impl Fn(&str) -> bool) -> Service {
-    let package = format!("{prefix}.system");
+/// One entry for all services of a package of System that start at boot. It runs only when all of them run.
+fn system(package: String, label: &str, apps: &[ApplicationInfo], running: impl Fn(&str) -> bool) -> Service {
     let own = || apps.iter().filter(|app| app.package_id == package);
     Service {
-        label: "System Services".into(),
+        label: label.into(),
         icon: String::new(),
         on: true,
         running: own().filter(|app| starts_at_boot(app)).all(|app| running(&app.application_id)),
@@ -152,7 +157,11 @@ fn rank(id: &str, prefix: &str) -> u8 {
 pub fn states(prefix: &str, off: &Off, ending: &[String]) -> Option<Vec<Service>> {
     let (enabled, disabled) = apps()?;
     let runs = |id: &str| ApplicationManager::is_running(id).unwrap_or(false);
-    let system = system(prefix, &enabled, runs);
+    let package = format!("{prefix}.system");
+    let root = root_package(&package);
+    let has_root = enabled.iter().any(|app| app.package_id == root);
+    let root = has_root.then(|| system(root, "System Helpers", &enabled, runs));
+    let own = system(package, "System Services", &enabled, runs);
     let ends = enabled.iter().map(|app| ending.contains(&app.application_id)).chain(disabled.iter().map(|_| true)).collect::<Vec<_>>();
     let mut services: Vec<Service> = enabled
         .into_iter()
@@ -174,7 +183,7 @@ pub fn states(prefix: &str, off: &Off, ending: &[String]) -> Option<Vec<Service>
     services.sort_by_cached_key(|service| {
         (rank(&service.application_id, prefix), service.label.to_lowercase(), service.application_id.clone())
     });
-    services.insert(0, system);
+    services.splice(0..0, std::iter::once(own).chain(root));
     Some(services)
 }
 
@@ -203,9 +212,9 @@ mod tests {
     fn keeps_the_services_with_auto_restart_or_lost_flags() {
         let (prefix, own) = ("io.tf", "io.tf.system");
         assert!(kept(&service("io.tf.sshd.main", true, false), prefix, own, Some(true)));
-        assert!(!kept(&service("io.tf.system.time", true, true), prefix, own, Some(false)), "on-boot without auto-restart");
+        assert!(!kept(&service("io.tf.system.root.time", true, true), prefix, own, Some(false)), "on-boot without auto-restart");
         assert!(kept(&service("io.tf.sshd.main", false, true), prefix, own, Some(false)), "the installer lost the flags");
-        assert!(!kept(&service("io.tf.system.install", false, false), prefix, own, Some(false)));
+        assert!(!kept(&service("io.tf.system.root.install", false, false), prefix, own, Some(false)));
         assert!(!kept(&service("io.tf.system", true, true), prefix, own, Some(true)), "the owner service itself");
         assert!(!kept(&service("io.tfx.a.b", true, true), prefix, own, Some(true)), "another prefix");
         assert!(!kept(&service("org.other.svc", true, true), prefix, own, Some(true)));
@@ -219,7 +228,7 @@ mod tests {
         assert!(listed(&service("io.tf.sshd", true, false)));
         assert!(listed(&service("org.other.svc", false, true)));
         assert!(!listed(&service("org.other.svc", false, false)));
-        assert!(!listed(&service("io.tf.system.keys", true, true)));
+        assert!(!listed(&service("io.tf.system.root.keys", true, true)));
         assert!(!listed(&service("com.samsung.tv.lightweight-node-service", true, false)));
         assert!(!listed(&ApplicationInfo { is_preload: true, ..service("org.other.svc", true, true) }));
         let ui = ApplicationInfo { component_type: Some(ApplicationComponentType::Ui), ..service("io.tf.launcher.ui", true, true) };
@@ -233,19 +242,20 @@ mod tests {
     }
 
     #[test]
-    fn system_is_one_required_entry_that_needs_all_its_services() {
-        let keys = service("io.tf.system.keys", true, true);
+    fn each_system_package_is_one_required_entry() {
         let owner = ApplicationInfo { package_id: "io.tf.system".into(), ..service("io.tf.system", true, true) };
-        let mut worker = service("io.tf.system.time", false, false);
+        let mut worker = service("io.tf.system.root.time", false, false);
         worker.metadata.insert(CONTEXT.into(), "root".into());
-        let apps = [owner, keys, worker, service("io.tf.sshd.main", true, true)];
-        let state = |stopped: &str| system("io.tf", &apps, |id| id != stopped);
-        assert!(state("io.tf.system.time").running, "a worker runs only when there is work");
-        assert!(state("io.tf.sshd.main").running);
-        assert!(!state("io.tf.system.keys").running);
-        let state = state("");
-        assert!(state.root && state.required && state.on);
-        assert_eq!(state.application_id, "io.tf.system");
+        let apps = [owner, service("io.tf.system.root.keys", true, true), worker, service("io.tf.sshd.main", true, true)];
+        let state = |package: &str, stopped: &str| system(package.into(), "System", &apps, |id| id != stopped);
+        let (own, root) = ("io.tf.system", "io.tf.system.root");
+        assert!(state(root, "io.tf.system.root.time").running, "a worker runs only when there is work");
+        assert!(!state(root, "io.tf.system.root.keys").running);
+        assert!(state(own, "io.tf.system.root.keys").running, "System works without its root helpers");
+        assert!(state(own, "io.tf.sshd.main").running && !state(own, own).running);
+        assert!(state(root, "").root && !state(own, "").root);
+        assert!(state(own, "").required && state(own, "").on);
+        assert_eq!(state(own, "").application_id, own);
     }
 
     #[test]

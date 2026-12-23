@@ -23,7 +23,6 @@ fn main(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
         Some("") => owner::run(app),
         Some(".home") => worker::run(app),
         Some(".install-user") => install_user::run(app),
-        Some(entry) if entry.starts_with('.') => tizenforge_system_root::run(app, &entry[1..]),
         _ => Err("unexpected service ID".into()),
     }
 }

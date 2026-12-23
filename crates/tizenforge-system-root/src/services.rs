@@ -16,7 +16,7 @@ pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
             let Event::AppControl(control) = event else {
                 continue;
             };
-            for (id, on) in changes(app.package_id(), control.caller_application_id(), &control.extra_data) {
+            for (id, on) in changes(crate::system(app), control.caller_application_id(), &control.extra_data) {
                 match Pkgcmd.enable(&id, on) {
                     Ok(()) => log::info!("system: {id} is {}", if on { "on" } else { "off" }),
                     Err(e) => log::warn!("system: cannot turn {id} {}: {e}", if on { "on" } else { "off" }),

@@ -22,7 +22,7 @@ const BIND: Duration = Duration::from_secs(10);
 const IDLE: Duration = Duration::from_secs(10 * 60);
 
 pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
-    let prefix = app.package_id().strip_suffix(".system").ok_or("expected <prefix>.system")?;
+    let prefix = crate::system(app).strip_suffix(".system").ok_or("expected <prefix>.system")?;
     // SAFETY: a lost client must give a write error, not a signal.
     unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN) };
     let label = format!("User::Pkg::{prefix}.");

@@ -1,4 +1,5 @@
-//! The workers that need more rights than the owner service. The owner service starts each one when there is work.
+//! The optional package with the workers that need more rights than the owner service of System. The owner service starts
+//! each one when there is work, and the workers use the data folder of System.
 mod drm;
 mod install;
 mod keys;
@@ -10,9 +11,12 @@ mod usb;
 
 use tizenforge_app::Application;
 
-/// Runs the worker with this entry name.
-pub fn run(app: &Application, entry: &str) -> Result<(), Box<dyn std::error::Error>> {
-    match entry {
+tizenforge_app::app_main!(main);
+
+/// All services of the package share this library, and the application ID selects the entry.
+fn main(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
+    let entry = app.application_id().strip_prefix(app.package_id()).and_then(|entry| entry.strip_prefix('.'));
+    match entry.ok_or("unexpected service ID")? {
         "install" => install::run(app),
         "drm" => drm::run(app),
         "time" => time::run(app),
@@ -20,6 +24,11 @@ pub fn run(app: &Application, entry: &str) -> Result<(), Box<dyn std::error::Err
         "keys" => keys::run(app),
         "usb" => usb::run(app),
         "services" => services::run(app),
-        _ => Err("unexpected worker ID".into()),
+        _ => Err("unexpected service ID".into()),
     }
+}
+
+/// The package of the owner service. Its app ID is the same, and only its requests count.
+fn system(app: &Application) -> &str {
+    app.package_id().strip_suffix(".root").unwrap_or_default()
 }

@@ -6,6 +6,7 @@ off          | home org.example.projectivy | right down ok
 starting     | home org.example.projectivy; off; slow | right down ok
 stopping     | home org.example.projectivy; slow | right down ok
 stopped      | home org.example.projectivy; stopped | right
+no-root      | home org.example.projectivy; no-root; no-hold | right
 firewall     | home org.example.projectivy | right ok
 cancelled    | home org.example.projectivy; cancel | right ok
 none         | home io.tf.launcher; none | right

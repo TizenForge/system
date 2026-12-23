@@ -23,7 +23,7 @@ AMD starts on-boot services about 30 seconds after the Home app. When [Startup](
 
 ## DRM
 
-The service `<prefix>.system.drm` lets the Android apps of ATL play streams with
+The service `<prefix>.system.root.drm` lets the Android apps of ATL play streams with
 Widevine. The TV lets only system processes open its content decryption modules,
 so this service opens them for the apps. The kernel refuses the module files with `EPERM` in a normal app, also with the
 privileges `drmplay` and `tee.client`. A library in the app can therefore not replace the service. The service only passes
@@ -52,13 +52,13 @@ decrypted data to an app.
 reports.
 
 The service does not start at boot, and it ends after 10 minutes without a session. While it does not run, a new
-connection gives `ConnectionRefused`. A client must then start the app `<prefix>.system.drm` and connect again. ATL does
+connection gives `ConnectionRefused`. A client must then start the app `<prefix>.system.root.drm` and connect again. ATL does
 this. After a crash, the open sessions get `Event::Lost`, and the next client starts the service again.
 
 Only the scheme `cenc` (AES-CTR) works. There are no persistent licenses.
 
 To test the service with temporary packages, install `.#test-service` and
-`.#drm-probe`, start `org.tfprobe.system.drm` and then `org.tfprobe.drm`. The
+`.#drm-probe`, start `org.tfprobe.system.root.drm` and then `org.tfprobe.drm`. The
 probe opens two Widevine sessions, makes two license requests and logs
 `probe: DRM passed`. It needs no license server.
 
@@ -67,7 +67,7 @@ probe opens two Widevine sessions, makes two license requests and logs
 The kernel of the S90C starts the system clock at 1970, although the hardware clock
 `/dev/rtc0` keeps the time while the TV is off. Samsung sets the clock only after an
 answer from `time.samsungcloudsolution.com`, and it never writes the hardware clock.
-The root worker `<prefix>.system.time` does both tasks without Samsung.
+The root worker `<prefix>.system.root.time` does both tasks without Samsung.
 
 The list of NTP servers is in the file `time-servers` in the data folder of the owner service. Without this file,
 the list is `pool.ntp.org`. The owner service starts the worker at its own start and every 6 hours. The hours also count
@@ -108,7 +108,7 @@ if let Some((id, Response::Time { servers, last })) = service.response(&event) {
 let id = service.time_servers()?;
 ```
 
-After a saved list, the owner service starts `<prefix>.system.time`. A running worker reads
+After a saved list, the owner service starts `<prefix>.system.root.time`. A running worker reads
 the list again and asks the servers at once. An empty list stops it.
 
 The reply `Response::Time` has the list and `last`, the result of the last synchronization with
@@ -132,7 +132,7 @@ wrong time can break the certificate checks of the TV. The default uses public s
 
 ## Leftover processes
 
-The worker `<prefix>.system.reap` ends the processes that an Android app of ATL leaves. AMD sends `SIGKILL` to the
+The worker `<prefix>.system.root.reap` ends the processes that an Android app of ATL leaves. AMD sends `SIGKILL` to the
 process group of an app when it closes the app. After a crash or a kill for memory, the children of the app can stay.
 These are the web engine processes and the programs that the app started with `Runtime.exec`. Their parent is then
 init or another leftover.
@@ -165,7 +165,7 @@ service, and only for a process that launchpad started.
 
 ## The Home key
 
-When [Startup](home.md#startup) is the Home app of the TV, the service `<prefix>.system.keys` opens the Home app that
+When [Startup](home.md#startup) is the Home app of the TV, the service `<prefix>.system.root.keys` opens the Home app that
 Startup chose. Without the service, a Home press starts Startup, and Startup starts the chosen app. On each start,
 Samsung's AMD plugin makes a synchronous call to WebAppService. The second of two starts close together sometimes
 waits 1 second for it. With the service, a Home press sends one launch request to the chosen app, as Startup does.
@@ -233,7 +233,7 @@ during the launch screen of an app cancels the start.
 ## USB devices
 
 The owner service reads the USB devices in `/sys` every 2 seconds. When a gamepad has no driver, it starts the root worker
-`<prefix>.system.usb`. The worker reads the devices itself, does the work and ends. So no root process waits for a pad. The
+`<prefix>.system.root.usb`. The worker reads the devices itself, does the work and ends. So no root process waits for a pad. The
 owner service starts the worker again after 20 seconds when the pad still has no driver, and then not again until the pad
 connects again. The worker adapts the plugin `xinput-pads` of [vetro-plugins](https://github.com/andrearicci93/vetro-plugins).
 The add-on [USB Ethernet](https://github.com/TizenForge/addons/blob/main/docs/usb-ethernet.md) uses a USB network adapter.
@@ -269,7 +269,8 @@ The owner service keeps the app IDs of the services that are off in the file `se
 line. All services start when the file is missing or damaged.
 
 The first row of the page is "System Services". It stands for all services of System, and its switch does not change, because
-TizenForge needs these services. It shows "Running" only when each service of System that starts at boot runs.
+TizenForge needs these services. It shows "Running" only when each service of System that starts at boot runs. With the package
+of the root helpers, the row "System Helpers" shows the same for that package.
 The other services of TizenForge are below it, then the add-ons, and then the services of other apps. Each part has the order of the names.
 
 After a change, the row shows "Starting" or "Stopping" with an animation for at most 20 seconds. The old process of a service can still
@@ -279,7 +280,7 @@ The mark "Root" shows that the package declares a root service in the metadata k
 An app can also get root in another way, for example through a bug of the TV. So a row without the mark does not prove that the service
 has no root.
 
-The worker `<prefix>.system.services` runs `pkgcmd -D -t app -n <app ID> --global` as root. The TV then ends the service
+The worker `<prefix>.system.root.services` runs `pkgcmd -D -t app -n <app ID> --global` as root. The TV then ends the service
 within 2 seconds and refuses each start of it, also its own start at boot. `-A` enables the service again, and the owner service
 starts it. An update of a package enables its services again. So the owner service compares the TV with the file at its start and
 after each change of a package, and lets the worker change the difference. It also enables a service that is not in the file, for
@@ -288,7 +289,8 @@ example after `pkgcmd -D` on a computer. The removal of a package removes its se
 The TV ends the service without a terminate request. A root service still gets `SIGTERM` from the loader and then has 5 seconds for its
 cleanup. A service in the owner context gets no time.
 
-Startup reads the same file and does not start a service in it.
+Startup reads the same file and does not start a service in it. Without the root helpers, a service that the user turned off runs
+until the next start of the TV, and its row shows "Off after a restart".
 
 A service can have the metadata key `http://tizenforge.github.io/metadata/off-warning` with one line of text, for example about a
 protection that ends. The TV then always asks before it turns off this service, and the question shows the text. System uses at

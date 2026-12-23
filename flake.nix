@@ -91,28 +91,10 @@
             shared = true;
             library = "libtizenforge_system_service.so";
           };
-          atBoot = entry: name: context: onDemand entry name context // {
-            onBoot = autostart;
-            autoRestart = autostart;
-          };
-          installer = onDemand "install" "System Installer" "root";
           # Without root the installer runs as the owner and installs over SDB. It signs with the public keys.
           installerUser = onDemand "install-user" "System Installer" "owner";
-          # The content decryption modules need the user and the groups of the web browser of the TV.
-          drm = onDemand "drm" "System DRM"
-            "exact:uid=5001;gid=100;groups=audio,video,display,priv_internet,priv_tee_client;caps=;smack=System::Privileged";
-          # Only root can set the clock.
-          time = onDemand "time" "System Time" "root";
-          # Smack lets System::Privileged signal the processes of the Android apps, and uid 5001 limits it to them.
-          reap = onDemand "reap" "System Reaper" "exact:uid=5001;gid=100;groups=;caps=;smack=System::Privileged";
-          # Only root can take the remote controls with EVIOCGRAB and create uinput devices.
-          keys = atBoot "keys" "System Keys" "root";
-          # Only root can give a USB driver a new ID.
-          usb = onDemand "usb" "System USB" "root";
           # The TV starts another app of the package in place of the first entry, so nothing starts this one.
           first = onDemand "first" "System Package" "owner";
-          # Only root can disable and enable a service of another package.
-          services = onDemand "services" "System Services" "root";
           # The dialog has its own library, so that the service does not load Slint.
           confirm = {
             appId = "${prefix}.system.confirm";
@@ -150,7 +132,6 @@
           id = "system";
           repository = "https://github.com/TizenForge/system";
           licenses = {
-            "vetro-plugins-LICENSE.txt" = ./crates/tizenforge-system-root/LICENSE-vetro-plugins;
             "THIRD-PARTY-confirm.txt" = "${confirmApp.licenseFolder}/THIRD-PARTY.txt";
             "THIRD-PARTY-settings.txt" = "${settingsApp.licenseFolder}/THIRD-PARTY.txt";
             "THIRD-PARTY-startup.txt" = "${(startupApp home).licenseFolder}/THIRD-PARTY.txt";
@@ -183,12 +164,56 @@
           # packagemanager.info: an update of a package enables a service that the user turned off.
           # internet: without root, the owner service asks the time servers.
           privileges = [ "appmanager.launch" "packagemanager.info" "internet" ];
-          extraApps = [ first startup confirm settings drm time reap keys usb services installer installerUser (extra // {
+          extraApps = [ first startup confirm settings installerUser (extra // {
             service = true;
             shared = true;
             library = "libtizenforge_system_service.so";
           }) ];
           inherit prefix;
+        });
+      # The optional helpers of System that need more rights than an app. System starts them and works without them.
+      rootPackage =
+        { prefix, autostart ? true, checkWorker ? false }:
+        let
+          onDemand = entry: name: context: {
+            appId = "${prefix}.system.root.${entry}";
+            inherit name context;
+            service = true;
+            shared = true;
+            library = "libtizenforge_system_root.so";
+          };
+          atBoot = entry: name: context: onDemand entry name context // {
+            onBoot = autostart;
+            autoRestart = autostart;
+          };
+          installer = onDemand "install" "System Installer" "root";
+          # The content decryption modules need the user and the groups of the web browser of the TV.
+          drm = onDemand "drm" "System DRM"
+            "exact:uid=5001;gid=100;groups=audio,video,display,priv_internet,priv_tee_client;caps=;smack=System::Privileged";
+          # Only root can set the clock.
+          time = onDemand "time" "System Time" "root";
+          # Smack lets System::Privileged signal the processes of the Android apps, and uid 5001 limits it to them.
+          reap = onDemand "reap" "System Reaper" "exact:uid=5001;gid=100;groups=;caps=;smack=System::Privileged";
+          # Only root can take the remote controls with EVIOCGRAB and create uinput devices.
+          keys = atBoot "keys" "System Keys" "root";
+          # Only root can give a USB driver a new ID.
+          usb = onDemand "usb" "System USB" "root";
+          # Only root can disable and enable a service of another package.
+          services = onDemand "services" "System Services" "root";
+          # As in the package of System, nothing starts the first entry.
+          first = onDemand "first" "System Package (Root)" "owner";
+        in
+        loader.lib.nativeApp (removeAttrs keys [ "shared" "library" ] // {
+          workspace = ./.;
+          package = "tizenforge-system-root";
+          inherit platform prefix;
+          id = "system.root";
+          repository = "https://github.com/TizenForge/system";
+          licenses."vetro-plugins-LICENSE.txt" = ./crates/tizenforge-system-root/LICENSE-vetro-plugins;
+          # The same as for System: the helpers open the Home app, read the installed packages and ask the time servers.
+          privileges = [ "appmanager.launch" "packagemanager.info" "internet" ];
+          env = if checkWorker then { TF_SYSTEM_CHECK = "1"; } else { };
+          extraApps = [ first installer drm time reap usb services ];
         });
       probe = id: loader.lib.nativeApp {
         workspace = ./.;
@@ -220,13 +245,21 @@
         env.TF_DRM_PROBE = "1";
       };
       app = package { prefix = "io.github.tizenforge"; };
+      rootApp = rootPackage { prefix = "io.github.tizenforge"; };
     in
     {
       lib.package = package;
+      lib.rootPackage = rootPackage;
       lib.client = ./crates/tizenforge-system-client;
       packages.x86_64-linux = {
         default = app;
+        root = rootApp;
         test-service = package {
+          prefix = "org.tfprobe";
+          autostart = false;
+          checkWorker = true;
+        };
+        test-service-root = rootPackage {
           prefix = "org.tfprobe";
           autostart = false;
           checkWorker = true;
@@ -237,7 +270,9 @@
         launcher-probe = probe "launcher";
         inherit (app) debug;
       };
-      checks.x86_64-linux = app.checks;
+      checks.x86_64-linux = app.checks // builtins.listToAttrs (
+        map (name: { name = "root-${name}"; value = rootApp.checks.${name}; }) (builtins.attrNames rootApp.checks)
+      );
       apps.x86_64-linux = app.apps;
       devShells.x86_64-linux.default = loader.devShells.x86_64-linux.default;
       formatter.x86_64-linux = loader.formatter.x86_64-linux;

@@ -201,7 +201,11 @@ impl Owner<'_> {
             .fold(idle, Duration::min)
     }
 
+    /// Without the root helpers, the work stays undone.
     fn start_worker(&self, entry: &str, data: Bundle) {
+        if !jobs::has_root(self.app) {
+            return;
+        }
         match jobs::start(self.app, entry, data) {
             Ok(launch) => log::info!("system: {launch:?} starts {entry}"),
             Err(e) => log::warn!("system: cannot start {entry}: {e}"),

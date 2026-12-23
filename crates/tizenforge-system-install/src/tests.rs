@@ -176,6 +176,17 @@ fn a_path_outside_the_folder_of_the_caller_is_refused() {
 }
 
 #[test]
+fn a_file_that_the_installer_cannot_read_has_its_own_error() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fixture::new("unreadable");
+    let apk = f.apk(APK);
+    fs::set_permissions(&apk, fs::Permissions::from_mode(0o000)).unwrap();
+    // SAFETY: geteuid has no preconditions.
+    let error = if unsafe { libc::geteuid() } == 0 { "no-key" } else { "unreadable" };
+    assert_eq!(f.install(apk, sha(APK), CALLER, true).error, error);
+}
+
+#[test]
 fn a_root_request_needs_a_file_of_root_in_its_folder() {
     let f = Fixture::new("root");
     let folder = f.places.requests.join("7");

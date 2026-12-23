@@ -23,10 +23,10 @@ first frame or auto-submit a pending change on reconnect.
 | `Services` (`services.get`, `services`) | Each app | `services`: each service that starts with the TV, and if it is on and runs | `unavailable` |
 | `SetService` (`services.set`, `set_service`) | Each app, after the answer of the user | `services`: the new state | `invalid`, `busy`, `cancelled`, `unavailable` |
 | `Options` (`options.get`, `options`) | Each app | `options`: each option of the service, and if it is on | None |
-| `SetOption` (`options.set`, `set_option`) | Each app, after the answer of the user | `options`: the new states | `invalid`, `busy`, `cancelled`, `unavailable` |
-| `Close` (`app.close`, `close_app`) | Launcher and the Home app | `closing`: the app ID in `app` | `denied`, `invalid`, `not-running`, `unavailable` |
+| `SetOption` (`options.set`, `set_option`) | Each app, after the answer of the user | `options`: the new states | `invalid`, `busy`, `cancelled`, `no-root`, `unavailable` |
+| `Close` (`app.close`, `close_app`) | Launcher and the Home app | `closing`: the app ID in `app` | `denied`, `invalid`, `not-running`, `no-root`, `unavailable` |
 | `InstallRequest::Install` (`install.apk`) | Launcher, `installers`, an Android app that updates itself | `install`: the state of the new job | `invalid`, `denied`, `busy`, `unavailable` |
-| `InstallRequest::Remove`, `Disable` (`install.remove`, `install.disable`) | Launcher and `installers` | `install`: the state of the new job | `invalid`, `denied`, `busy`, `home`, `unavailable` |
+| `InstallRequest::Remove`, `Disable` (`install.remove`, `install.disable`) | Launcher and `installers` | `install`: the state of the new job | `invalid`, `denied`, `busy`, `home`, `no-root`, `unavailable` |
 | `InstallRequest::Enable` (`install.enable`) | Launcher and `installers` | `install`: the state of the new job | `invalid`, `denied`, `busy`, `unavailable` |
 | `InstallRequest::Status` (`install.status`) | Launcher, `installers`, Android apps | `install`: the state of the present or last job | `denied` |
 | `InstallRequest::Cancel` (`install.cancel`) | Launcher, `installers`, Android apps | `install`: the state of the job | `invalid`, `denied`, `unavailable` |

@@ -189,7 +189,7 @@ fn no_servers(servers: &[String]) -> bool {
 }
 
 pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
-    let dir = data(app.package_id());
+    let dir = data(crate::system(app));
     let mut servers = clock::servers(&dir);
     if no_servers(&servers) {
         return Ok(());
@@ -216,7 +216,7 @@ pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
             match event {
                 Event::Terminate => return Ok(()),
                 // The owner service saved a new list.
-                Event::AppControl(control) if from_owner(app.package_id(), control.caller_application_id()) => {
+                Event::AppControl(control) if from_owner(crate::system(app), control.caller_application_id()) => {
                     servers = clock::servers(&dir);
                     if no_servers(&servers) {
                         return Ok(());

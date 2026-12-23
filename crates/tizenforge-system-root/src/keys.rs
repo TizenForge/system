@@ -54,7 +54,7 @@ const KEY_DOWN_WAIT: Duration = Duration::from_secs(5);
 pub const HOLD: Duration = Duration::from_secs(3);
 
 pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
-    let package = app.package_id();
+    let package = crate::system(app);
     // The owner service keeps the choice of Startup in its data folder. A root app has another one.
     let dir = data(package);
     let startup = Startup::new(package, &dir);

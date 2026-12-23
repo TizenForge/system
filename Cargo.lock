@@ -4630,7 +4630,6 @@ dependencies = [
  "tizenforge-system-core",
  "tizenforge-system-install",
  "tizenforge-system-protocol",
- "tizenforge-system-root",
 ]
 
 [[package]]

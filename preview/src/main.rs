@@ -52,7 +52,8 @@ fn start(scene: &Scene, screen: &mut Screen) -> System {
     };
     let mut system = System {
         services: vec![
-            State { required: true, ..service("io.tf.system", "System Services", BRAND) },
+            State { required: true, root: false, ..service("io.tf.system", "System Services", BRAND) },
+            State { required: true, ..service("io.tf.system.root", "System Helpers", BRAND) },
             service("io.tf.firewall", "Firewall Service", BRAND), service("io.tf.sshd", "SSH Service", BRAND),
         ],
         cancel: false,
@@ -80,14 +81,19 @@ fn start(scene: &Scene, screen: &mut Screen) -> System {
             ("many", _) => system.services.extend((0..9).map(|i| service(&format!("s{i}"), &format!("Example Service {i}"), ""))),
             ("stopped", _) => {
                 system.services[0].running = false;
-                system.services[2].running = false;
+                system.services[3].running = false;
             },
-            ("none", _) => system.services.truncate(1),
+            // The TV has no root helpers, and the user turned Firewall off.
+            ("no-root", _) => {
+                system.services.remove(1);
+                system.services[1].on = false;
+            },
+            ("none", _) => system.services.truncate(2),
             ("cancel", _) => system.cancel = true,
             ("slow", _) => system.slow = true,
             ("off", _) => {
-                system.services[2].on = false;
-                system.services[2].running = false;
+                system.services[3].on = false;
+                system.services[3].running = false;
             }
             ("no-time", _) => sync.result = Err("timed out".into()),
             ("no-hold", _) => hold = false,

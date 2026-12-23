@@ -1,7 +1,7 @@
 # Android apps
 
 The service installs an Android app on the TV without a computer. An app is one
-base APK with or without splits. The root worker `<prefix>.system.install` copies
+base APK with or without splits. The root worker `<prefix>.system.root.install` copies
 the files, checks their hashes and signatures, builds a TPK with the crate [`tizenforge-apk-wrapper`](https://github.com/TizenForge/apk-wrapper), signs it and installs it with
 `pkgcmd`. One job runs at a time. The worker keeps the copies and the TPK in a
 root-only work folder. A worker that the service kills during a job leaves these
@@ -49,9 +49,11 @@ A cancel has no effect after the start of the installation.
 | `managed` | Another package contains the same Android app, or a Tizen app has the package name of the APK |
 | `incompatible` | The app needs a newer Android or another processor |
 | `changed`, `denied` | The file has another hash, or it is not in the folder of the caller. `denied` also means that the package belongs to the TV |
+| `unreadable` | The installer has no root and cannot read the file, see [Install without root](#install-without-root) |
 | `signature`, `damaged`, `unsupported`, `too-large`, `icon` | The APK or the icon is not valid |
 | `no-space`, `no-runtime`, `no-key` | The TV has no space, no ATL package or no signing key |
 | `not-installed`, `install-failed`, `remove-failed`, `change-failed` | The package manager of the TV refused the change |
+| `no-root` | Direct reply: only the package of the root helpers can do this, and the TV does not have it |
 | `unavailable` | The worker did not start, or it ended without a result. `detail` says when another computer uses the SDB connection of the TV |
 
 `busy`, `home` (the app is the Home app), `denied` and `invalid` can also be the
@@ -59,16 +61,18 @@ direct reply to a request.
 
 ## Install without root
 
-With root the worker `<prefix>.system.install` runs `pkgcmd`. Without root the
+With root the worker `<prefix>.system.root.install` runs `pkgcmd`. Without root the
 worker `<prefix>.system.install-user` runs in the owner context and installs the
 same package over SDB, the connection that the computer tool also uses. The
 package build is the same for both workers. The service starts the root worker
-first. When that worker gets no root access, the service gives the same job to the
+first. When the TV does not have that worker, or when it gets no root access, the service gives the same job to the
 SDB worker, and later jobs use the SDB worker until the service starts again. A
 request of root, a disable and an enable have no SDB worker.
 
 The SDB worker can read only the files that Smack lets each app read. An APK in the
-private data folder of another app gives `denied`.
+private data folder of another app gives `unreadable`, before the question to the user.
+The caller can then copy the files to its folder `shared/data` and ask again. ATL does this.
+No test on the TV shows yet that this folder is readable.
 
 The SDB worker needs the SDB service of the TV on the loopback. The TV serves one
 host at a time, and it accepts the loopback only when the Host PC IP has the value

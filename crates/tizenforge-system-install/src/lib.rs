@@ -343,7 +343,7 @@ fn open_source(path: &Path, caller: &str, places: &Places) -> Result<File> {
     };
     // Without O_NONBLOCK, the open of a pipe waits for a writer.
     let file = OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW).open(path).map_err(|e| match e.kind() {
-        io::ErrorKind::PermissionDenied => Failure("denied", "the installer cannot read the APK of the caller".into()),
+        io::ErrorKind::PermissionDenied => Failure("unreadable", "the installer cannot read the file of the caller".into()),
         _ => denied(),
     })?;
     // The owner service can write in its folder, so a file of a root request must belong to root.

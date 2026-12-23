@@ -37,21 +37,21 @@ Use `-p tizenforge-system-probes` to build the probe library separately.
   The worker checks its UID and the caller ID supplied by Tizen. Only the
   service in its own package can request a change. The service names the new
   Home app, and it takes that name from the sender of the request.
-- `<prefix>.system.install` runs as root. It installs, removes, disables and enables Android apps.
-- `<prefix>.system.drm` runs with the user and the groups of the web browser of the TV, because
+- `<prefix>.system.root.install` runs as root. It installs, removes, disables and enables Android apps.
+- `<prefix>.system.root.drm` runs with the user and the groups of the web browser of the TV, because
   the content decryption modules need them. A client starts it, and it ends after 10 minutes without a session.
 - `<prefix>.system.confirm` shows the questions on the TV.
 - `<prefix>.system.settings` is the TizenForge app. It shows the Home app and the services that start with the TV, and it is a
   client of the owner service.
 - `<prefix>.system.startup` is a hidden UI app. The TV opens it as its Home app, see [How Startup works](startup.md).
-- `<prefix>.system.services` runs as root. It disables and enables a service of another package,
+- `<prefix>.system.root.services` runs as root. It disables and enables a service of another package,
   see [Services that the user turned off](services.md#services-that-the-user-turned-off).
-- `<prefix>.system.time` runs as root. The owner service starts it when there are NTP servers, and it ends after an answer.
-- `<prefix>.system.reap` runs as uid 5001 with the Smack label `System::Privileged` and no capabilities.
+- `<prefix>.system.root.time` runs as root. The owner service starts it when there are NTP servers, and it ends after an answer.
+- `<prefix>.system.root.reap` runs as uid 5001 with the Smack label `System::Privileged` and no capabilities.
   It starts after the end of an Android app and ends the processes that the app leaves, see [Leftover processes](services.md#leftover-processes).
-- `<prefix>.system.keys` runs as root. It takes the remote controls and opens the Home app of Startup on the Home key,
+- `<prefix>.system.root.keys` runs as root. It takes the remote controls and opens the Home app of Startup on the Home key,
   see [The Home key](services.md#the-home-key).
-- `<prefix>.system.usb` runs as root only while a USB device needs it. It gives unknown gamepads a driver,
+- `<prefix>.system.root.usb` runs as root only while a USB device needs it. It gives unknown gamepads a driver,
   see [USB devices](services.md#usb-devices).
 
 On the S90C a root service failed to register a trusted port with error -5, so the

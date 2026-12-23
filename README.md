@@ -48,6 +48,20 @@ dialog app, the TizenForge app and Startup have their own libraries.
 [Development](docs/development.md) describes the entries. The NTP servers are a setting
 on the TV and not a build argument, see [Time](docs/services.md#time).
 
+## Root helpers
+
+`nix build .#root` gives the optional package TizenForge System (Root), `io.github.tizenforge.system.root`. A site uses
+`system.lib.rootPackage { prefix = "org.example"; }`. System finds the package by its ID and starts its workers. Install both
+packages with the same version. Without this package, System has these limits:
+
+- An installation or a removal of an app uses SDB, see [Install without root](docs/android-apps.md#install-without-root).
+- Startup corrects the time, but nothing sets the hardware clock.
+- A service that you turn off runs until the next start of the TV. A service that the root helpers turned off stays off.
+- The Home key always goes through Startup.
+- The Launcher cannot end another app, and an Android app can leave processes.
+- Android apps cannot play protected streams, and gamepads that the TV does not know do not work.
+- Samsung Home gets no tile for the previous Home app.
+
 ## Use the service from an app
 
 The workspace root builds the service TPK. Applications depend on

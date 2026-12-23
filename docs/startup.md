@@ -21,7 +21,7 @@ If AMD refuses the launch of the chosen app, Startup opens Samsung Home. AMD can
 
 ## The Home key service
 
-The root service `<prefix>.system.keys` opens the chosen Home app on the Home key without Startup, because two starts in a row are sometimes 1 second slow. A Home press that comes to Startup can thus mean that this service ended. AMD on the S90C does not start it again, so Startup starts it again when it is installed and does not run. Startup does the same for the owner service `<prefix>.system`. The owner service starts the other services of the TizenForge packages again, see [Services that end](home.md#services-that-end).
+The root service `<prefix>.system.root.keys` opens the chosen Home app on the Home key without Startup, because two starts in a row are sometimes 1 second slow. A Home press that comes to Startup can thus mean that this service ended. AMD on the S90C does not start it again, so Startup starts it again when it is installed and does not run. Startup does the same for the owner service `<prefix>.system`. The owner service starts the other services of the TizenForge packages again, see [Services that end](home.md#services-that-end).
 
 ## A Home app that hangs
 

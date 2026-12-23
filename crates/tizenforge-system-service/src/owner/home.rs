@@ -183,7 +183,6 @@ impl Owner<'_> {
         if !installed(home) {
             return;
         }
-        log::info!("system: the root worker adds a Samsung Home tile for {home}");
         self.start_worker("install", tile(home));
     }
 

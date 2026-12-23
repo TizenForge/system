@@ -1,4 +1,4 @@
-//! The protocol and the client of the DRM service `<prefix>.system.drm`.
+//! The protocol and the client of the DRM service, the app `<prefix>.system.root.drm`.
 //!
 //! One connection is one DRM session. The service calls the content decryption module of the TV. Encrypted packets go to
 //! the service, and only a number of the decrypted packet in the TrustZone comes back. No process can read the keys or
@@ -152,12 +152,12 @@ pub struct Decrypted {
 
 /// The application ID of the service of a prefix.
 pub fn service_id(prefix: &str) -> String {
-    format!("{prefix}.system.drm")
+    format!("{prefix}.system.root.drm")
 }
 
-/// The address of the service, an abstract socket with the name of the service.
+/// The address of the service, an abstract socket.
 pub fn address(prefix: &str) -> io::Result<SocketAddr> {
-    SocketAddr::from_abstract_name(service_id(prefix))
+    SocketAddr::from_abstract_name(format!("{prefix}.system.drm"))
 }
 
 #[cfg(test)]

@@ -3,13 +3,20 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tizenforge_app::{AppControl, Application, Bundle, LaunchId};
-use tizenforge_system_core::{clock, id, usb};
+use tizenforge_packages::ApplicationManager;
+use tizenforge_system_core::{clock, root_id, usb};
 
 const SCAN: Duration = Duration::from_secs(2);
 
-/// Starts an entry of this package, or gives a request to it when it runs. Requires appmanager.launch.
+/// True when the package with the root helpers is on the TV. It is optional.
+pub fn has_root(app: &Application) -> bool {
+    // The TV also has the package while it does not answer, and then a start gives an error.
+    ApplicationManager::installed_application(&root_id(app.package_id(), "install")).map_or(true, |app| app.is_some())
+}
+
+/// Starts a root helper, or gives a request to it when it runs. Requires appmanager.launch.
 pub fn start(app: &Application, entry: &str, data: Bundle) -> tizenforge_app::Result<LaunchId> {
-    let mut control = AppControl::new(id(app.package_id(), entry));
+    let mut control = AppControl::new(root_id(app.package_id(), entry));
     control.extra_data = data;
     control.send_launch_request_async(app)
 }

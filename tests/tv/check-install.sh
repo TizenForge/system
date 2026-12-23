@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Run under tizenforge lock, after tools/install-keys.sh. Arguments: the outputs of .#test-service and .#install-probe, and an APK.
+# Run under tizenforge lock, after tools/install-keys.sh. Arguments: the outputs of .#test-service, .#install-probe and
+# .#test-service-root, and an APK. Give - for .#test-service-root to test the installation over SDB.
 set -euo pipefail
 : "${TV_SIGN_DIR:?set TV_SIGN_DIR for signing the test packages}" "${TV_HOST:?set TV_HOST}"
-if (( $# != 3 )); then
-    echo "Expected two output directories from nix build and an APK" >&2
+if (( $# != 4 )); then
+    echo "Expected three output directories from nix build and an APK" >&2
     exit 2
 fi
 on_tv() { ssh -o BatchMode=yes -o ConnectTimeout=5 "root@$TV_HOST" "$@"; }
@@ -12,7 +13,7 @@ probe=org.tfprobe.launcher
 # An Android app has its APK as shared/res/app/<package ID>.apk.
 wrappers() { on_tv 'for d in /opt/usr/apps/*; do [ -f "$d/shared/res/app/${d##*/}.apk" ] && echo "$d"; done' || true; }
 
-for id in $system $probe; do
+for id in $system $system.root $probe; do
     on_tv "test ! -e /opt/usr/apps/$id && test ! -e /home/owner/apps_rw/$id" || { echo "$id is in use" >&2; exit 1; }
 done
 before=$(wrappers)
@@ -32,10 +33,11 @@ cleanup() {
 }
 trap cleanup EXIT
 installed+=("$system"); tizenforge install --root --autostart "$1/$system.tpk"
+if [[ $3 != - ]]; then installed+=("$system.root"); tizenforge install --root --autostart "$3/$system.root.tpk"; fi
 installed+=("$probe"); tizenforge install "$2/$probe.tpk"
 data=/home/owner/apps_rw/$probe/data
-on_tv "mkdir -p $data && cat > $data/test.apk && chmod 644 $data/test.apk" < "$3"
-sha256sum "$3" | cut -d' ' -f1 | on_tv "cat > $data/test.sha256 && chmod 644 $data/test.sha256"
+on_tv "mkdir -p $data && cat > $data/test.apk && chmod 644 $data/test.apk" < "$4"
+sha256sum "$4" | cut -d' ' -f1 | on_tv "cat > $data/test.sha256 && chmod 644 $data/test.sha256"
 on_tv "chown -R owner:users $data; dlogutil -c; app_launcher -s $system"
 on_tv "for i in \$(seq 50); do grep -q 'system: ready' /home/owner/apps_rw/$system/data/$system.log 2>/dev/null && break; sleep 0.2; done; app_launcher -s $probe"
 log=$data/$probe.log

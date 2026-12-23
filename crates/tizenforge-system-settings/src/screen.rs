@@ -120,7 +120,9 @@ fn state(service: &Service, change: Option<bool>) -> &'static str {
         (Some(false), ..) => "Stopping",
         (None, true, true) => "Running",
         (None, true, false) => "Not running",
-        (None, false, _) => "",
+        // Without the root helpers, the service runs until the next start of the TV.
+        (None, false, true) => "Off after a restart",
+        (None, false, false) => "",
     }
 }
 
@@ -535,7 +537,10 @@ mod tests {
         assert_eq!(begins(&runs, &ends), Some(false));
         assert_eq!((begins(&starts, &starts), begins(&starts, &runs), begins(&ends, &off)), (None, None, None));
         assert_eq!(state(&runs, Some(true)), "Starting", "the old process");
-        assert_eq!([&runs, &starts, &ends, &off].map(|service| state(service, None)), ["Running", "Not running", "", ""]);
+        assert_eq!(
+            [&runs, &starts, &ends, &off].map(|service| state(service, None)),
+            ["Running", "Not running", "Off after a restart", ""]
+        );
     }
 
     #[test]

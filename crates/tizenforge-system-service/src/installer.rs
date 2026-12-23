@@ -1,5 +1,6 @@
 //! Installs Android apps. The owner service checks the caller, and a worker does the work. Without root access of the TV,
 //! the worker over SDB replaces the root worker.
+use crate::jobs::has_root;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -107,7 +108,9 @@ pub fn ask(app: &Application, dir: &Path, started: &mut Option<Started>) {
         *started = None;
         return;
     }
-    if let Err(e) = s.worker.send(app) {
+    if let Err(e) = s.worker.send(app)
+        && !s.fall_back(app)
+    {
         log::warn!("system: installer launch failed: {e}");
         fail(dir, s.job, "the installer did not start");
         return;
@@ -257,7 +260,8 @@ fn state(app: &Application, dir: &Path, started: &mut Option<Started>) -> Instal
     }
     let starting = started.as_ref().is_some_and(|s| s.job == install.job && s.at.elapsed() < START);
     let waits = starting && install.phase == Phase::Queued;
-    let running = [ROOT, USER].iter().any(|entry| ApplicationManager::is_running(&worker_id(app, entry)).unwrap_or(true));
+    let entries = if has_root(app) { &[ROOT, USER][..] } else { &[USER] };
+    let running = entries.iter().any(|entry| ApplicationManager::is_running(&worker_id(app, entry)).unwrap_or(true));
     if !waits && !running {
         // The worker can write its result between the first read and the check.
         install = Record::read(dir);
@@ -313,7 +317,8 @@ fn fail(dir: &Path, job: u64, detail: &str) {
 }
 
 fn worker_id(app: &Application, entry: &str) -> String {
-    tizenforge_system_core::id(app.package_id(), entry)
+    let id = if entry == ROOT { tizenforge_system_core::root_id } else { tizenforge_system_core::id };
+    id(app.package_id(), entry)
 }
 
 /// Returns the reply.
@@ -374,6 +379,10 @@ fn start(
     request: &InstallRequest,
     last: u64,
 ) -> Result<Install, &'static str> {
+    let root = has_root(app);
+    if !root && !has_fallback(caller, request) {
+        return Err("no-root");
+    }
     let job = next_job(last);
     let record = Record::create(dir, job).map_err(|e| {
         log::warn!("system: cannot write the state of the installation: {e}");
@@ -384,7 +393,7 @@ fn start(
     // `ask` sends the launch.
     let fallback = has_fallback(caller, request).then(|| data.clone());
     let mut new = Started { job, at: Instant::now(), worker: launch(app, ROOT, data), fallback, dialog: None };
-    if NO_ROOT.load(Ordering::Relaxed) {
+    if !root || NO_ROOT.load(Ordering::Relaxed) {
         new.fall_back(app);
     }
     *started = Some(new);

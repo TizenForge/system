@@ -2,7 +2,7 @@
 use super::Owner;
 use super::request::{Action, error};
 use crate::ask::{Asking, Question};
-use crate::options;
+use crate::{jobs, options};
 use tizenforge_app::Bundle;
 use tizenforge_app::messages::RemotePort;
 use tizenforge_system_core::clock;
@@ -10,6 +10,10 @@ use tizenforge_system_protocol::{Request, Response, encode};
 
 impl Owner<'_> {
     pub(super) fn ask(&mut self, id: u64, question: Question, remote: RemotePort) {
+        // Each option is for a root helper.
+        if matches!(question, Question::Option(..)) && !jobs::has_root(self.app) {
+            return self.send(&remote, error(id, "no-root"));
+        }
         // Nobody answers in the smoke test, and its worker changes nothing.
         if option_env!("TF_SYSTEM_CHECK").is_some() {
             return self.accept(id, question, remote);

@@ -38,7 +38,7 @@ pub struct Process {
 type Key = (i32, u64);
 
 pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
-    let apps = Places::tv(app.package_id()).apps;
+    let apps = Places::tv(crate::system(app)).apps;
     let mut seen = HashMap::new();
     let mut settled = Instant::now() + SETTLE;
     log::info!("system-reap: ready");
@@ -58,7 +58,7 @@ pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
             match event {
                 Event::Terminate => return Ok(()),
                 // Each app can start this service, and only the owner service checks a request.
-                Event::AppControl(control) if from_owner(app.package_id(), control.caller_application_id()) => {
+                Event::AppControl(control) if from_owner(crate::system(app), control.caller_application_id()) => {
                     settled = Instant::now() + SETTLE;
                     if let Some((id, pid)) = decode_close(&control.extra_data) {
                         match close(pid) {

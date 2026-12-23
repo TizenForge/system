@@ -2,7 +2,7 @@
 use super::request::error;
 use super::{ATTEMPTS, IDLE, Owner};
 use crate::ask::Question;
-use crate::services;
+use crate::{jobs, services};
 use std::time::{Duration, Instant};
 use tizenforge_app::messages::RemotePort;
 use tizenforge_packages::{ApplicationInfo, ApplicationManager, PackageEventType};
@@ -36,11 +36,20 @@ impl Owner<'_> {
     /// does not run.
     pub(super) fn check_services(&mut self) {
         let at = Instant::now() + SERVICES_CHECK;
-        self.services = services::all(&self.prefix, self.app.package_id());
+        self.services = self.kept_services();
         for id in &self.services {
             self.keeper.check(id, at);
         }
         self.services_at = at;
+    }
+
+    /// Without the root helpers, the TV can still start a service that the user turned off, so this service must not do it.
+    fn kept_services(&self) -> Vec<String> {
+        services::all(&self.prefix, self.app.package_id()).into_iter().filter(|id| !self.off.contains(id)).collect()
+    }
+
+    fn is_kept(&self, id: &str) -> bool {
+        !self.off.contains(id) && services::is_kept(id, &self.prefix, self.app.package_id())
     }
 
     pub(super) fn package_changed(&mut self, change: PackageEventType) {
@@ -71,7 +80,7 @@ impl Owner<'_> {
             return;
         }
         self.switch.due = Some(now + SWITCH_CHECK);
-        let worker = format!("{}.services", self.app.package_id());
+        let worker = tizenforge_system_core::root_id(self.app.package_id(), "services");
         if let Some(at) = self.switch.worker {
             let running = ApplicationManager::is_running(&worker).unwrap_or(false);
             // AMD can report a worker as not running before it starts.
@@ -97,7 +106,14 @@ impl Owner<'_> {
         let (disable, enable) = self.off.plan(&enabled, &disabled);
         if disable.is_empty() && enable.is_empty() {
             self.switch = Switch::default();
-            self.services = services::all(&self.prefix, self.app.package_id());
+            self.services = self.kept_services();
+            return;
+        }
+        // Startup skips the services that are off, so the choice works after the next start of the TV.
+        if !jobs::has_root(self.app) {
+            log::info!("system: without the root helpers, {disable:?} end at the next start of the TV, and {enable:?} stay disabled");
+            self.switch = Switch::default();
+            self.services = self.kept_services();
             return;
         }
         if self.switch.attempts == ATTEMPTS {
@@ -181,7 +197,7 @@ impl Owner<'_> {
     }
 
     pub(super) fn service_ended(&mut self, id: &str) {
-        if services::is_kept(id, &self.prefix, self.app.package_id()) {
+        if self.is_kept(id) {
             self.keeper.ended(id, self.version(id), Instant::now());
         }
     }
@@ -197,7 +213,7 @@ impl Owner<'_> {
     pub(super) fn restart_services(&mut self) {
         for id in self.keeper.take(Instant::now()) {
             // Another tool can start the service first, and an uninstall also ends it.
-            if ApplicationManager::is_running(&id).unwrap_or(true) || !services::is_kept(&id, &self.prefix, self.app.package_id()) {
+            if ApplicationManager::is_running(&id).unwrap_or(true) || !self.is_kept(&id) {
                 continue;
             }
             log::warn!("system: {id} does not run, so the service starts it");

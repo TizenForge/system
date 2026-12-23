@@ -31,6 +31,9 @@ pub fn request(app: &Application, caller: &str, launcher: &str, home: Option<&st
     if !running.is_some_and(|c| c.process_id == pid && matches!(c.state, AppState::Foreground | AppState::Background)) {
         return Err("not-running");
     }
+    if !crate::jobs::has_root(app) {
+        return Err("no-root");
+    }
     log::info!("system: {caller} closes {target} as {pid}");
     crate::jobs::start(app, "reap", encode_close(0, target, pid)).map(|_| ()).map_err(unavailable)
 }

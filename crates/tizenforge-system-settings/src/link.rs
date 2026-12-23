@@ -14,6 +14,8 @@ const READ_CHANGE: Duration = Duration::from_millis(500);
 
 pub struct Link {
     client: SystemClient,
+    /// The package of System, which is also the package of this app.
+    system: String,
     /// The requests without an answer, and the end of the wait.
     pending: Vec<(u64, Sent, Instant)>,
     read: Option<Instant>,
@@ -27,7 +29,7 @@ enum Sent {
 
 impl Link {
     pub fn new(app: &Application) -> tizenforge_app::Result<Link> {
-        Ok(Link { client: SystemClient::new(app, app.package_id())?, pending: Vec::new(), read: None })
+        Ok(Link { client: SystemClient::new(app, app.package_id())?, system: app.package_id().into(), pending: Vec::new(), read: None })
     }
 
     fn sent(&mut self, id: tizenforge_app::Result<u64>, sent: Sent, wait: Duration) {
@@ -103,7 +105,9 @@ impl Link {
             (_, Response::Options(options)) => {
                 // The Home key service works only while Startup is the Home app of the TV.
                 let startup = tizenforge_packages::HomeApp::current().is_ok_and(|home| home.ends_with(".startup"));
-                screen.set_hold(startup && options.contains(&(SystemOption::HomeKey, true)));
+                let keys = || format!("{}.root.keys", self.system);
+                let runs = || tizenforge_packages::ApplicationManager::is_running(&keys()).unwrap_or(false);
+                screen.set_hold(startup && runs() && options.contains(&(SystemOption::HomeKey, true)));
             }
             (Sent::Change(_), Response::Time { servers, last }) => screen.set_time(servers, last),
             (Sent::Read(_), Response::Time { servers, last }) => {
