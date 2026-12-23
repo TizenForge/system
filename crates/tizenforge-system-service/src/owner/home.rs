@@ -175,7 +175,7 @@ impl Owner<'_> {
         }
         fallback.attempts += 1;
         fallback.at = Instant::now() + RETRY;
-        self.start(Change { id: 0, home: Request::UseSamsung, target: String::new(), fallback: true }, None);
+        self.start(Change { id: 0, home: Request::UseSamsung, target: String::new(), fallback: true, redirected: false }, None);
     }
 
     /// Asks the root worker to add the previous Home app to the app bar of Samsung Home.

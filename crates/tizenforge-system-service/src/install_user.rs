@@ -1,6 +1,5 @@
 //! The installer without root. The owner service starts this worker when the root installer got no root access. It builds
 //! the package like the root worker, but installs it over SDB instead of with `pkgcmd`.
-use crate::home_sdb::HOST_IP;
 use std::time::{Duration, Instant};
 use tizenforge_app::{Application, Event};
 use tizenforge_system_core::data;
@@ -12,7 +11,7 @@ pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
     let dir = data(app.package_id());
     let places = Places::owner(app.package_id());
     places.clean_work();
-    let tv = SdbPackages::new(dir.join(HOST_IP));
+    let tv = SdbPackages::new();
     let deadline = Instant::now() + Duration::from_secs(5);
     while !app.stopped() && Instant::now() < deadline {
         for event in app.wait(deadline.saturating_duration_since(Instant::now()))? {

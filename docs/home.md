@@ -38,39 +38,34 @@ When `HomeApp::current()` gives `<prefix>.system.startup`, the service never cha
 An update of System also ends Startup. On the S90C on 2026-12-22, Startup stayed the Home app of the TV, and the TV started
 it again 4 seconds after the update. So the chosen Home app comes to the front after each update of System.
 
-## Home worker
+## Home change
 
-AMD refuses a change of the Home app from the owner user of an app. Two workers can do the change:
+AMD refuses a change of the Home app from the owner user of an app.
 
-- `<prefix>.system.root.home` of the [root helpers](../README.md#root-helpers) goes first and runs as root. The first worker after a TV
-  start, or after 900 seconds without a worker, starts the root session through the TV's own `sdbd`. A write through a running
-  session does not use `sdbd`. On the S90C, an earlier version of this worker ran as the SDK user. There a cold write took 3.2 to
-  3.9 seconds, and a write through a running session took about 0.9 seconds.
-- `<prefix>.system.home` does the change without root, because `sdbd` runs commands as the SDK user. The owner service starts it
-  when the TV has no root helpers, when their worker ends without an answer, or when it had to undo its change. After a worker without an answer,
-  later changes also use it until the service starts again.
+With the root helpers, `<prefix>.system.root.home` goes first and runs as root. The first worker after a TV
+start, or after 900 seconds without a worker, starts the root session through the TV's own `sdbd`. A write through a running
+session does not use `sdbd`. On the S90C, an earlier version of this worker ran as the SDK user. There a cold write took 3.2 to
+3.9 seconds, and a write through a running session took about 0.9 seconds.
 
-The worker without root runs in the owner context and does these steps:
-
-1. It takes the SDB lock and sets the Host PC IP to `127.0.0.1`, as for [an installation without root](android-apps.md#install-without-root).
-2. It copies the .NET host of the package and the library `tizenforge-system-home-control` to
-   `/home/owner/share/tmp/sdk_tools/tizenforge-system-home`.
-3. It runs the library as the SDK user. The library changes Home, checks the result and undoes a change that fails.
-4. It reads the result, closes the connection and restores the Host PC IP.
-
-`tizenforge home set` uses the same steps from the computer. The worker without root did not run on a TV yet.
+Without root, the owner service does not change the default Home app of the TV. It writes the selected app to
+`redirect-home` in its data folder. Every 30 ms the service reads `memory/appfw/current_fullscreen_appid`.
+When Samsung Home comes to the front, the TV default is Samsung Home, the screen is on, and the selected app
+is installed, the service opens the selected app with AppControl. Samsung Home stays in front for about 0.2
+to 0.4 seconds after each Home press. The service cannot tell a Home press from another return to Samsung
+Home, so it also opens the selected app after such a return. `home.samsung` removes `redirect-home` and
+returns to Samsung Home.
 
 The owner keeps processing messages while a write is pending. Concurrent writes
-receive `busy`. The owner checks the worker every 100 ms. It replies to the
+receive `busy`. The owner checks the root worker every 100 ms. It replies to the
 client when the worker has exited, because Tizen can reject a new launch while
 the previous instance tears down. When the root worker exits without a
-reply, the worker without root does the change. The client gets `unavailable` when
-that worker also gives no reply. With no worker exit after 15 seconds the service reports
+reply, or it reports `update_failed`, the redirect takes over. The client gets
+`unavailable` when the redirect cannot save its file. With no worker exit after 15 seconds the service reports
 `timeout`, or the worker reply if it has one. The service cannot cancel a worker
-that runs. Each worker has its own 15 seconds, so allow 35 seconds for writes without a question in the UI and refresh Home after an error.
+that runs. Allow 35 seconds for writes without a question in the UI and refresh Home after an error.
 
-`sdbd` serves one host at a time. While tizenforge holds a connection, the worker without root and the start of a root session
-fail, and the write gives `unavailable`. An installation over SDB and a Home change over SDB wait for each other.
+`sdbd` serves one host at a time. While tizenforge holds a connection, the start of a root session fails,
+and the write gives `unavailable`. An installation over SDB and the start of a root session wait for each other.
 
 ## A Home app that hangs
 

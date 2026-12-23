@@ -5,22 +5,15 @@ use crate::PackageManager;
 use crate::package::user_app_label;
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::{Duration, Instant};
 use tizenforge_apk_wrapper::PACKAGE_METADATA;
 use tizenforge_packages::ApplicationManager;
 pub use tizenforge_sdb::Sdb;
-use tizenforge_sdb::{SdbStreamEvent, lock_host};
-use tizenforge_system::Vconf;
+use tizenforge_sdb::SdbStreamEvent;
 
-/// The vconf key with the IP of the host that may use the SDB connection of the TV.
-const IP_KEY: &str = "db/sdk/develop/ip";
-/// The TV accepts the loopback connection only when the host IP has this value.
-const LOOPBACK: &str = "127.0.0.1";
-const SDB_PORT: u16 = 26101;
 /// The SDK user can write a package only in this folder.
 const INSTALL_DIR: &str = "/home/owner/share/tmp/sdk_tools/tmp";
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// The install and the uninstall must answer in this time.
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(300);
 /// The last bytes of the output of the TV go in an error.
@@ -29,50 +22,40 @@ const TAIL: usize = 300;
 const MAX_OUTPUT: usize = 64 << 10;
 
 /// Installs and removes packages with `vd_appinstall` and `vd_appuninstall` over SDB. It needs no root.
-pub struct SdbPackages {
-    /// A file that keeps the saved host IP, so a crash during a job does not lose it.
-    saved_ip: PathBuf,
+pub struct SdbPackages;
+
+impl Default for SdbPackages {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl SdbPackages {
-    /// `saved_ip` is a file that only this service can write.
-    pub fn new(saved_ip: impl Into<PathBuf>) -> Self {
-        Self { saved_ip: saved_ip.into() }
+    pub fn new() -> Self {
+        Self
     }
 }
 
-/// Connects to `sdbd` of this TV, runs `job` and closes the connection. `saved_ip` is a file that only this package writes.
-pub fn with_loopback<T>(saved_ip: &Path, job: impl FnOnce(&Sdb) -> Result<T, String>) -> Result<T, String> {
-    // The lock covers the change of the host IP, because another worker must not restore it during this job.
-    let _lock = lock_host(|_| log::info!("system: another job uses the SDB connection of the TV")).map_err(|e| e.to_string())?;
-    recover(saved_ip);
-    let _guard = Loopback::enter(saved_ip)?;
-    let sdb = Sdb::connect_to_unlocked((LOOPBACK, SDB_PORT), CONNECT_TIMEOUT)
-        .map_err(|e| format!("cannot reach the SDB service of the TV: {e}. Turn on Developer Mode and set the Host PC IP to 127.0.0.1"))?;
-    let result = job(&sdb);
-    let _ = sdb.close();
+/// Connects to `sdbd` of this TV, runs `job` and closes the connection.
+pub fn with_loopback<T>(job: impl FnOnce(&Sdb) -> Result<T, String>) -> Result<T, String> {
+    let loopback = tizenforge_sdb_loopback::connect_restoring(&|message| log::warn!("system: {message}"))
+        .map_err(|e| format!("{e}. Turn on Developer Mode and set the Host PC IP to 127.0.0.1"))?;
+    let result = job(loopback.sdb());
+    if let Err(e) = loopback.close() {
+        log::warn!("system: cannot restore the Host PC IP: {e}");
+    }
     result
-}
-
-/// Restores the host IP of a job that a crash stopped before the guard could restore it.
-fn recover(saved_ip: &Path) {
-    let Ok(old) = fs::read_to_string(saved_ip) else { return };
-    if let Err(e) = Vconf::set(IP_KEY, old.as_str()) {
-        log::warn!("system: cannot restore the Host PC IP after a crash: {e}");
-    } else {
-        let _ = fs::remove_file(saved_ip);
-    }
 }
 
 impl PackageManager for SdbPackages {
     fn install(&self, package: &Path, _: &mut dyn FnMut(u8)) -> Result<(), String> {
         let id = package.file_stem().unwrap_or_default().to_string_lossy();
         let data = fs::read(package).map_err(|e| format!("cannot read the package: {e}"))?;
-        with_loopback(&self.saved_ip, |sdb| install(sdb, &id, &data))
+        with_loopback(|sdb| install(sdb, &id, &data))
     }
 
     fn remove(&self, id: &str) -> Result<(), String> {
-        with_loopback(&self.saved_ip, |sdb| remove(sdb, id))
+        with_loopback(|sdb| remove(sdb, id))
     }
 
     fn user_app(&self, id: &str) -> Result<Option<String>, String> {
@@ -93,52 +76,13 @@ impl PackageManager for SdbPackages {
 fn install(sdb: &Sdb, id: &str, data: &[u8]) -> Result<(), String> {
     let remote = remote_path(id);
     sdb.sync_push(data, &remote, 0o644).map_err(|e| format!("cannot send the package to the TV: {e}"))?;
-    let output = run(sdb, &install_command(id, &remote));
-    let _ = sdb.execute_sdk(&format!("rm -f {}", quote(&remote)));
-    let output = output?;
+    let output = run(sdb, &install_command(id, &remote))?;
     if installed_ok(&output) { Ok(()) } else { Err(reason("the TV refused the package", &output)) }
 }
 
 fn remove(sdb: &Sdb, id: &str) -> Result<(), String> {
     let output = run(sdb, &uninstall_command(id))?;
     if removed_ok(&output) { Ok(()) } else { Err(reason("the TV did not remove the package", &output)) }
-}
-
-/// Sets the Host PC IP of the TV to the loopback while a connection is open, and restores it after.
-struct Loopback {
-    saved_ip: PathBuf,
-    /// The value to put back, or `None` when the IP was already the loopback.
-    restore: Option<String>,
-}
-
-impl Loopback {
-    fn enter(saved_ip: &Path) -> Result<Self, String> {
-        let current = Vconf::get::<String>(IP_KEY).map_err(|e| format!("cannot read the Host PC IP of the TV: {e}"))?;
-        if current.as_deref() == Some(LOOPBACK) {
-            return Ok(Self { saved_ip: saved_ip.into(), restore: None });
-        }
-        let old = current.unwrap_or_default();
-        // A crash can stop the restore, so the old value also goes to a file.
-        if let Err(e) = fs::write(saved_ip, &old) {
-            log::warn!("system: cannot save the Host PC IP: {e}");
-        }
-        Vconf::set(IP_KEY, LOOPBACK).map_err(|e| {
-            let _ = fs::remove_file(saved_ip);
-            format!("cannot set the Host PC IP to 127.0.0.1: {e}. Set it by hand in Developer Mode")
-        })?;
-        Ok(Self { saved_ip: saved_ip.into(), restore: Some(old) })
-    }
-}
-
-impl Drop for Loopback {
-    fn drop(&mut self) {
-        let Some(old) = self.restore.take() else { return };
-        if let Err(e) = Vconf::set(IP_KEY, old.as_str()) {
-            log::warn!("system: cannot restore the Host PC IP: {e}");
-        } else {
-            let _ = fs::remove_file(&self.saved_ip);
-        }
-    }
 }
 
 /// Opens a shell service and reads its output until the stream closes or the deadline passes.

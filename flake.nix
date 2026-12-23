@@ -46,15 +46,6 @@
         id = "confirm";
         name = "System";
       };
-      homeControl = loader.lib.nativeApp {
-        workspace = ./.;
-        package = "tizenforge-system-home-control";
-        inherit platform;
-        repository = "https://github.com/TizenForge/system";
-        prefix = "io.github.tizenforge";
-        id = "home-control";
-        name = "System Home";
-      };
       settingsApp = loader.lib.nativeApp {
         workspace = ./.;
         package = "tizenforge-system-settings";
@@ -86,11 +77,6 @@
             autoRestart = autostart;
             # An app finds the service by this key, because the prefix depends on the site.
             metadata."http://tizenforge.github.io/metadata/system" = "1";
-          };
-          worker = {
-            appId = "${prefix}.system.home";
-            name = "System Home";
-            context = "owner";
           };
           # The owner service or a client starts these entries when there is work.
           onDemand = entry: name: context: {
@@ -131,8 +117,7 @@
             metadata."http://samsung.com/tv/metadata/use.network" = "false";
           };
           # nativeApp lists the main entry last.
-          main = if autostart then owner else worker;
-          extra = if autostart then worker else owner;
+          main = owner;
         in
         loader.lib.nativeApp (main // {
           workspace = ./.;
@@ -143,7 +128,6 @@
           licenses = {
             "THIRD-PARTY-confirm.txt" = "${confirmApp.licenseFolder}/THIRD-PARTY.txt";
             "THIRD-PARTY-settings.txt" = "${settingsApp.licenseFolder}/THIRD-PARTY.txt";
-            "THIRD-PARTY-home-control.txt" = "${homeControl.licenseFolder}/THIRD-PARTY.txt";
             "THIRD-PARTY-startup.txt" = "${(startupApp home).licenseFolder}/THIRD-PARTY.txt";
             "LexendDeca-OFL.txt" = "${pkgs.lexend.src}/OFL.txt";
           };
@@ -161,11 +145,6 @@
               source = ./crates/tizenforge-system-settings/icon.png;
               target = "shared/res/tizenforge-icon.png";
             }
-            # The Home worker runs this library as the SDK user.
-            {
-              source = "${homeControl.native}/libtizenforge_system_home_control.so";
-              target = "res/app/libtizenforge_system_home_control.so";
-            }
             {
               source = publicKeys;
               target = "shared/res/tizenforge/sign";
@@ -179,11 +158,7 @@
           # packagemanager.info: an update of a package enables a service that the user turned off.
           # internet: without root, the owner service asks the time servers.
           privileges = [ "appmanager.launch" "packagemanager.info" "internet" ];
-          extraApps = [ first startup confirm settings installerUser (extra // {
-            service = true;
-            shared = true;
-            library = "libtizenforge_system_service.so";
-          }) ];
+          extraApps = [ first startup confirm settings installerUser ];
           inherit prefix;
         });
       # The optional helpers of System that need more rights than an app. System starts them and works without them.

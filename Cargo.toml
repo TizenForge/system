@@ -23,6 +23,7 @@ tizenforge-system-core = { path = "crates/tizenforge-system-core" }
 tizenforge-system-home = { path = "crates/tizenforge-system-home" }
 tizenforge-apk-wrapper = { git = "https://github.com/TizenForge/apk-wrapper.git" }
 tizenforge-sdb = { git = "https://github.com/TizenForge/sdb.git" }
+tizenforge-sdb-loopback = { git = "https://github.com/TizenForge/sdb.git" }
 sha2 = "0.11"
 log = "0.4"
 libc = "0.2"
