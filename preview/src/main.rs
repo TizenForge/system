@@ -52,9 +52,9 @@ fn start(scene: &Scene, screen: &mut Screen) -> System {
     };
     let mut system = System {
         services: vec![
-            State { required: true, root: false, ..service("io.tf.system", "System", BRAND) },
-            State { required: true, ..service("io.tf.system.root", "System (Root)", BRAND) },
-            service("io.tf.firewall", "Firewall Service", BRAND), service("io.tf.sshd.root", "SSH (Root)", BRAND),
+            State { required: true, root: false, ..service("io.tf.system", "System Service", BRAND) },
+            State { required: true, ..service("io.tf.system.root", "System Service", BRAND) },
+            service("io.tf.firewall", "Firewall Service", BRAND), service("io.tf.sshd.root", "SSH Service", BRAND),
         ],
         cancel: false,
         slow: false,

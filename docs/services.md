@@ -268,15 +268,15 @@ the metadata key `http://tizenforge.github.io/metadata/on-boot`, that is not par
 The owner service keeps the app IDs of the services that are off in the file `services-off` in its data folder, one ID in each
 line. All services start when the file is missing or damaged.
 
-The first row of the page is "System". It stands for all services of System, and its switch does not change, because
+The first row of the page is "System Service". It stands for all services of System, and its switch does not change, because
 TizenForge needs these services. It shows "Running" only when each service of System that starts at boot runs. With the package
-of the root helpers, a second row "System" with the mark "Root" shows the same for that package.
+of the root helpers, a second row "System Service" with the mark "Root" shows the same for that package.
 The other services of TizenForge are below it, then the add-ons, and then the services of other apps. Each part has the order of the names.
 
 After a change, the row shows "Starting" or "Stopping" with an animation for at most 20 seconds. The old process of a service can still
 run when the user turns the service on again. The owner service does not count this process, so the row does not show "Running" too early.
 
-The page leaves out "(Root)" and "(User)" at the end of a name. The mark "Root" shows that the package declares a root service in the metadata key `tizenforge.loader.context` of the loader.
+The mark "Root" shows that the package declares a root service in the metadata key `tizenforge.loader.context` of the loader.
 An app can also get root in another way, for example through a bug of the TV. So a row without the mark does not prove that the service
 has no root.
 

@@ -462,7 +462,7 @@ impl Screen {
             .map(|service| {
                 let change = self.changes.get(&service.application_id).map(|change| change.on);
                 ServiceData {
-                    name: short_name(service).into(),
+                    name: service.label.as_str().into(),
                     picture: self.pictures.get(service.icon.as_ref(), &service.label),
                     on: change.unwrap_or(service.on),
                     state: state(service, change).into(),
@@ -515,12 +515,6 @@ fn update<T: Clone + PartialEq + 'static>(model: &VecModel<T>, rows: Vec<T>) {
     }
 }
 
-/// The mark of the row shows root, so the name of a package does not repeat it.
-fn short_name(service: &Service) -> &str {
-    let suffix = if service.root { " (Root)" } else { " (User)" };
-    service.label.strip_suffix(suffix).unwrap_or(&service.label)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -547,10 +541,6 @@ mod tests {
             [&runs, &starts, &ends, &off].map(|service| state(service, None)),
             ["Running", "Not running", "Off after a restart", ""]
         );
-        let named = |label: &str, root| Service { label: label.into(), root, ..service(true, true) };
-        assert_eq!(short_name(&named("SSH (Root)", true)), "SSH");
-        assert_eq!(short_name(&named("SSH (User)", false)), "SSH");
-        assert_eq!(short_name(&named("SSH (Root)", false)), "SSH (Root)", "the row has no mark");
     }
 
     #[test]

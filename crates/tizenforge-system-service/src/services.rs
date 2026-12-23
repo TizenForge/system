@@ -160,8 +160,8 @@ pub fn states(prefix: &str, off: &Off, ending: &[String]) -> Option<Vec<Service>
     let package = format!("{prefix}.system");
     let root = root_package(&package);
     let has_root = enabled.iter().any(|app| app.package_id == root);
-    let root = has_root.then(|| system(root, "System (Root)", &enabled, runs));
-    let own = system(package, "System", &enabled, runs);
+    let root = has_root.then(|| system(root, "System Service", &enabled, runs));
+    let own = system(package, "System Service", &enabled, runs);
     let ends = enabled.iter().map(|app| ending.contains(&app.application_id)).chain(disabled.iter().map(|_| true)).collect::<Vec<_>>();
     let mut services: Vec<Service> = enabled
         .into_iter()
