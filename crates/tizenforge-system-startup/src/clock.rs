@@ -1,19 +1,6 @@
 //! The clock of the TV starts at 1970 after power on. The network time comes about 20 seconds later.
-use std::time::{SystemTime, UNIX_EPOCH};
-
-/// 2026-01-01. An older time is wrong.
-const OLDEST: f64 = 1_767_225_600.0;
-/// The kernel of the TV keeps a 32-bit time.
-const NEWEST: f64 = i32::MAX as f64;
-const RTC_SECONDS: &str = "/sys/class/rtc/rtc0/since_epoch";
-
-fn now() -> f64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |t| t.as_secs_f64())
-}
-
-fn plausible(time: f64) -> bool {
-    (OLDEST..NEWEST).contains(&time)
-}
+use std::path::Path;
+use tizenforge_system_boot::clock::{Correction, estimate, hardware, now, plausible};
 
 fn split(time: f64) -> (u32, u32) {
     let micros = (time * 1e6).round();
@@ -21,17 +8,19 @@ fn split(time: f64) -> (u32, u32) {
     (seconds as u32, (micros - seconds * 1e6) as u32)
 }
 
-/// Sets the clock from the hardware clock, at about 7 seconds after power on.
-pub fn set_early() {
+/// Sets the clock from the hardware clock and its saved error, at about 7 seconds after power on. `dir` is the data folder
+/// of the package.
+pub fn set_early(dir: &Path) {
     if plausible(now()) {
         return;
     }
-    let rtc = std::fs::read_to_string(RTC_SECONDS).ok().and_then(|text| text.trim().parse::<f64>().ok());
-    let Some(rtc) = rtc.filter(|&rtc| plausible(rtc)) else {
+    let saved = Correction::load(dir);
+    let Some(time) = estimate(hardware(), saved) else {
         log::warn!("startup: the hardware clock has no correct time");
         return;
     };
-    match set_by_samsung(rtc, now()) {
+    match set_by_samsung(time, now()) {
+        Ok(()) if saved.is_some() => log::info!("startup: the clock has the corrected time of the hardware clock"),
         Ok(()) => log::info!("startup: the clock has the time of the hardware clock"),
         Err(e) => log::warn!("startup: vd-net-config cannot set the clock: {e}"),
     }
@@ -60,11 +49,5 @@ mod tests {
     fn splits_into_seconds_and_microseconds() {
         assert_eq!(split(1_800_000_000.25), (1_800_000_000, 250_000));
         assert_eq!(split(7.0000004), (7, 0));
-    }
-
-    #[test]
-    fn rejects_the_time_after_power_on() {
-        assert!(!plausible(946_684_800.0));
-        assert!(plausible(1_800_000_000.0));
     }
 }

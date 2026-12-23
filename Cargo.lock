@@ -4571,6 +4571,7 @@ dependencies = [
  "tizenforge-packages",
  "tizenforge-sys",
  "tizenforge-system",
+ "tizenforge-system-boot",
  "tizenforge-system-core",
  "tizenforge-system-drm",
  "tizenforge-system-install",

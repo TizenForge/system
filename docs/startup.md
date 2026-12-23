@@ -9,7 +9,7 @@ The TV opens the Home app at the end of its start, and again at each press of th
 At the first start after power on, Startup does these steps:
 
 1. It shows the logo on black in a window. The window gets its frame through TBM, so the app needs no OpenGL.
-2. If the clock of the TV shows a time before 2026, Startup reads the hardware clock. `vd-net-config` then sets the clock to that time. The clock is thus correct before the network time comes, about 20 seconds later.
+2. If the clock of the TV shows a time before 2026, Startup reads the hardware clock. `vd-net-config` then sets the clock to that time. Without root the hardware clock can be wrong, so Startup also applies its [saved error](services.md#time). The clock is thus correct before the network time comes, about 20 seconds later.
 3. It starts the on-boot services of the packages that the user installed, also those of System. It skips the [services that the user turned off](services.md#services-that-the-user-turned-off). Without this step, the TV starts them about 30 seconds after the Home app. [On-boot services](on-boot-services.md) explains this step.
 4. After at least 2 seconds, it opens the chosen Home app. The compositor changes from the logo to that app. When the app covers the window, Startup removes the window. If the app does not cover it in 5 seconds, Startup removes it anyway. The Home key service can open the Home app during the logo, for example when the user presses Home. Startup then removes the window at once, and it still opens the Home app after 2 seconds.
 

@@ -2,10 +2,12 @@
 use std::fs::File;
 use std::io;
 use std::os::fd::AsRawFd;
+use std::path::Path;
 use std::time::Duration;
 use tizenforge_app::{Application, Event};
 use tizenforge_system::Vconf;
-use tizenforge_system_core::clock::{self, Sample, ask, now, plausible, save_last, since_boot};
+use tizenforge_system_boot::clock::{CLOCK_FILE, now, plausible};
+use tizenforge_system_core::clock::{self, Sample, ask, save_last, since_boot};
 use tizenforge_system_core::{data, from_owner};
 use tizenforge_system_protocol::TimeSync;
 
@@ -57,7 +59,14 @@ fn rtc_error(rtc: f64, now: f64) -> f64 {
 }
 
 /// Writes the system time to the hardware clock and logs how far that clock was off.
-fn store() -> io::Result<()> {
+fn store(dir: &Path) -> io::Result<()> {
+    // The saved error is wrong after the write, and Startup must never use it with the new time.
+    if !simulated() {
+        match std::fs::remove_file(dir.join(CLOCK_FILE)) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+            _ => {}
+        }
+    }
     let error = read_rtc().map(|rtc| rtc_error(rtc, now()));
     if let Ok(error) = error {
         log::info!("system-time: the hardware clock is off by {error:+.1} s");
@@ -118,7 +127,7 @@ fn announce(change: Option<f64>) {
 }
 
 /// Stops after the first server with a good answer.
-fn synchronize(servers: &[String], log_errors: bool) -> TimeSync {
+fn synchronize(dir: &Path, servers: &[String], log_errors: bool) -> TimeSync {
     let outcome = |server: &str, result| TimeSync { at: now() as u64, server: server.into(), result };
     let mut failure = outcome("", Err("no server".into()));
     for server in servers {
@@ -143,7 +152,7 @@ fn synchronize(servers: &[String], log_errors: bool) -> TimeSync {
             }
             announce(changed.then_some(offset));
         }
-        if let Err(e) = store() {
+        if let Err(e) = store(dir) {
             log::warn!("system-time: cannot use the hardware clock: {e}");
         }
         return outcome(server, Ok((offset * 1000.0).round() as i64));
@@ -193,7 +202,7 @@ pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
         let time = since_boot();
         if time >= due {
             // The first errors only show that WiFi does not work yet.
-            let sync = synchronize(&servers, failures == FAST_TRIES);
+            let sync = synchronize(&dir, &servers, failures == FAST_TRIES);
             save_last(&dir, &sync, &mut written);
             if sync.result.is_ok() {
                 return Ok(());

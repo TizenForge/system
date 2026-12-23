@@ -96,7 +96,7 @@ fn main(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
     let splash =
         window.as_ref().and_then(|window| splash::Splash::show(window).inspect_err(|e| log::warn!("startup: no splash: {e}")).ok());
     if boot {
-        clock::set_early();
+        clock::set_early(&dir);
     }
     // At boot: the time of the splash, and the Home app to open after the first request to open it.
     let mut boot = boot.then(|| (Instant::now(), None::<String>));

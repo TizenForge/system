@@ -1,5 +1,7 @@
 //! The choices of the user for the start of the TV, and the services that start with it. The owner service writes the
 //! files, and Startup reads them. Both apps have the same package, so no other app can change the files.
+pub mod clock;
+
 use std::collections::BTreeSet;
 use std::io::ErrorKind;
 use std::path::Path;

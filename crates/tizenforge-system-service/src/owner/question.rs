@@ -73,7 +73,7 @@ impl Owner<'_> {
     }
 
     /// Saves a new list and lets the time service start a synchronization at once.
-    pub(super) fn set_time(&self, id: u64, servers: &[String], remote: &RemotePort) {
+    pub(super) fn set_time(&mut self, id: u64, servers: &[String], remote: &RemotePort) {
         if clock::servers(&self.dir) != servers
             && let Err(e) = clock::save_servers(&self.dir, servers)
         {
@@ -81,6 +81,7 @@ impl Owner<'_> {
             return self.send(remote, error(id, "unavailable"));
         }
         // A running service gets the request as an event, and a stopped one starts.
+        self.clock.worker_starts(&self.dir, clock::since_boot());
         self.start_worker("time", Bundle::default());
         log::info!("system: {} set the time servers {servers:?}", remote.application_id);
         self.send(remote, encode(id, Response::Time { servers: servers.into(), last: clock::last(&self.dir) }));

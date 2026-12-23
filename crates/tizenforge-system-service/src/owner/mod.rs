@@ -6,6 +6,7 @@ mod question;
 mod request;
 
 use crate::ask::Asking;
+use crate::clock::Clock;
 use crate::ended::Ended;
 use crate::off::Off;
 use crate::{ask, close, installer, jobs, services, watch};
@@ -55,6 +56,7 @@ pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
         fallback: None,
         installation: None,
         boot: None,
+        clock: Clock::default(),
         keeper: services::Keeper::default(),
         ended: Ended::default(),
         services: Vec::new(),
@@ -70,8 +72,16 @@ pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
     owner.check_start();
     owner.check_services();
     while !app.stopped() {
-        for entry in owner.jobs.take(Path::new(usb::SYS), Instant::now(), clock::since_boot()) {
+        let since_boot = clock::since_boot();
+        for entry in owner.jobs.take(Path::new(usb::SYS), Instant::now(), since_boot) {
+            if entry == "time" {
+                owner.clock.worker_starts(&owner.dir, since_boot);
+            }
             owner.start_worker(entry, Bundle::default());
+        }
+        // The smoke package must not change the start of the TV.
+        if option_env!("TF_SYSTEM_CHECK").is_none() {
+            owner.clock.check(&owner.dir, since_boot);
         }
         owner.check_home();
         owner.check_boot();
@@ -160,6 +170,7 @@ struct Owner<'a> {
     /// The check for a Home app after a boot with Startup, and the number of checks that were done.
     boot: Option<(Instant, u8)>,
     jobs: jobs::Jobs,
+    clock: Clock,
     keeper: services::Keeper,
     ended: Ended,
     /// The services to keep running, and the time of the next check for ended ones.

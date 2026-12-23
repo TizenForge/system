@@ -4,20 +4,16 @@ use std::fs::{self, File};
 use std::io;
 use std::net::{ToSocketAddrs, UdpSocket};
 use std::path::Path;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
+use tizenforge_system_boot::clock::{now, plausible};
 use tizenforge_system_protocol::{MAX_TIME_SERVERS, TimeSync, valid_time_server};
 
 /// The NTP servers, one on each line. The owner service writes it. With an empty file, no server corrects the clock.
 const SERVERS: &str = "time-servers";
 /// The server without a saved list.
 const DEFAULT: &str = "pool.ntp.org";
-/// The result of the last synchronization. The clock worker writes it.
+/// The result of the last synchronization. The clock worker writes it, and without that worker the owner service does.
 const LAST: &str = "time-sync";
-
-/// 2026-01-01. This service did not exist earlier, so an earlier time is wrong.
-const OLDEST: f64 = 1_767_225_600.0;
-/// The C library of the TV counts seconds in 32 bits.
-const NEWEST: f64 = i32::MAX as f64;
 
 /// The seconds from 1900 to 1970.
 const NTP_EPOCH: f64 = 2_208_988_800.0;
@@ -58,14 +54,6 @@ pub fn save_last(dir: &Path, sync: &TimeSync, written: &mut Option<TimeSync>) {
         Ok(()) => *written = Some(sync.clone()),
         Err(e) => log::warn!("system-time: cannot save the result: {e}"),
     }
-}
-
-pub fn now() -> f64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0.0, |t| t.as_secs_f64())
-}
-
-pub fn plausible(time: f64) -> bool {
-    (OLDEST..NEWEST).contains(&time)
 }
 
 /// The offset of this clock from the server, and the time of the round trip.

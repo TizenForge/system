@@ -158,7 +158,8 @@
           } // (if checkWorker then { TF_SYSTEM_CHECK = "1"; } else { });
           service = true;
           # packagemanager.info: an update of a package enables a service that the user turned off.
-          privileges = [ "appmanager.launch" "packagemanager.info" ];
+          # internet: without root, the owner service asks the time servers.
+          privileges = [ "appmanager.launch" "packagemanager.info" "internet" ];
           extraApps = [ first startup confirm settings installer drm time reap keys usb services (extra // {
             service = true;
             shared = true;

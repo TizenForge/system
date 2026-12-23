@@ -81,6 +81,13 @@ slowly. After the answer the worker logs the error of the hardware clock, and it
 hardware clock when the error is more than one second. The hardware clock uses UTC. The
 worker does not set the time zone.
 
+Without root, the worker does not run, and nothing can set the hardware clock. When the worker saves no result in two
+minutes, the owner service asks the servers itself. It saves the error of the hardware clock in the file `clock-error`,
+and [Startup](startup.md) corrects the time with it at the next start of the TV. The time of the running TV does not
+change. The service writes the file only when the error changed by 30 seconds or more, or after a week. The file also has the
+time of the comparison, and Startup never sets an earlier time. So a hardware clock that lost its time does not give a date
+in the past. The worker removes the file before it sets the hardware clock.
+
 `vd-net-config` sets `memory/menu/network/set_time` to 1 and creates `/tmp/time_done` after an
 answer from Samsung, and it puts the size of the step in `db/system/timechange_external`. Other programs of
 the TV wait for these. The worker sets them too, and `vd-net-config` sends no request
