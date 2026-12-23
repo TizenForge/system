@@ -21,7 +21,7 @@ const RECENT_LAUNCH: Duration = Duration::from_secs(10);
 /// After this number of starts without an open Home app in one power cycle, the app opens Samsung Home.
 const FAILED_STARTS: u32 = 2;
 
-/// The splash stays at least this long, so that it does not only flash.
+/// The Home app opens after this time when the TV does not report that the splash is visible.
 const SPLASH: Duration = Duration::from_secs(2);
 /// The splash goes after this time when the Home app does not cover it.
 const HAND_OVER: Duration = Duration::from_secs(5);
@@ -110,6 +110,7 @@ fn main(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
     }
     // At boot: the time of the splash, and the Home app to open after the first request to open it.
     let mut boot = boot.then(|| (Instant::now(), None::<String>));
+    let mut visible = false;
     // The time when the Home app opened while the splash shows.
     let mut covered: Option<Instant> = None;
     let mut launches = Launches { app, pending: HashMap::new(), passed: HashMap::new(), attempts };
@@ -139,7 +140,10 @@ fn main(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
                         }
                     }
                 }
-                Event::Visible => log::info!("startup: splash at {:.2} s", uptime()),
+                Event::Visible => {
+                    visible = true;
+                    log::info!("startup: splash at {:.2} s", uptime());
+                }
                 // The Home key service of System can open the Home app before this app does.
                 Event::Pause => {
                     if let Some(splash) = &splash
@@ -158,7 +162,7 @@ fn main(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
             window.events();
         }
         if let Some((shown, Some(_))) = &boot
-            && (splash.is_none() || shown.elapsed() >= SPLASH)
+            && (splash.is_none() || visible || shown.elapsed() >= SPLASH)
             && let Some((_, Some(home))) = boot.take()
         {
             launches.start(&home, true);
