@@ -9,6 +9,7 @@ stopped      | home org.example.projectivy; stopped | right
 no-root      | home org.example.projectivy; no-root; no-hold | right
 firewall     | home org.example.projectivy | right ok
 cancelled    | home org.example.projectivy; cancel | right ok
+autostart    | home org.example.projectivy; no-hold; autostart | right ok
 none         | home io.tf.launcher; none | right
 long         | home org.example.projectivy; many | right down down down down down down down down down down
 home         | home org.example.projectivy | ok

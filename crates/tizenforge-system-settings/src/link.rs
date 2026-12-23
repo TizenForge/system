@@ -95,7 +95,15 @@ impl Link {
         let (_, sent, _) = self.pending.remove(at);
         screen.silent(false);
         match (sent, response) {
-            (_, Response::Services(services)) => screen.set_services(services),
+            (_, Response::Services(services)) => {
+                let flag = |id: &str| {
+                    tizenforge_packages::ApplicationManager::installed_application(id)
+                        .is_ok_and(|app| app.is_some_and(|app| app.is_on_boot))
+                };
+                let off = services.iter().filter(|service| !service.on && service.running);
+                screen.set_by_tv(off.map(|service| service.application_id.clone()).filter(|id| flag(id)).collect());
+                screen.set_services(services);
+            }
             (Sent::Read(_), Response::Home { application_id }) => {
                 // An older answer must not replace a new choice of the user.
                 if !self.pending.iter().any(|(_, sent, _)| matches!(sent, Sent::Change(Command::Home(_)))) {

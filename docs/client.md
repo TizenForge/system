@@ -21,7 +21,7 @@ first frame or auto-submit a pending change on reconnect.
 | `Time` (`time.get`, `time_servers`) | Each app | `time`: NTP servers and the result of the last synchronization | None |
 | `SetTime` (`time.set`, `set_time_servers`) | TizenForge app | `time`: the new NTP servers | `denied`, `invalid`, `unavailable` |
 | `Services` (`services.get`, `services`) | Each app | `services`: each service that starts with the TV, and if it is on and runs | `unavailable` |
-| `SetService` (`services.set`, `set_service`) | Each app, after the answer of the user | `services`: the new state | `invalid`, `busy`, `cancelled`, `unavailable` |
+| `SetService` (`services.set`, `set_service`) | Each app, after the answer of the user | `services`: the new state | `invalid`, `busy`, `cancelled`, `autostart`, `unavailable` |
 | `Options` (`options.get`, `options`) | Each app | `options`: each option of the service, and if it is on | None |
 | `SetOption` (`options.set`, `set_option`) | Each app, after the answer of the user | `options`: the new states | `invalid`, `busy`, `cancelled`, `no-root`, `unavailable` |
 | `Close` (`app.close`, `close_app`) | Launcher and the Home app | `closing`: the app ID in `app` | `denied`, `invalid`, `not-running`, `no-root`, `unavailable` |

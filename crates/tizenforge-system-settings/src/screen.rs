@@ -84,6 +84,8 @@ pub struct Screen {
     /// `None` before the first answer of System.
     services: Option<Vec<Service>>,
     changes: HashMap<String, Change>,
+    /// The services that are off, but that the TV itself starts at boot.
+    by_tv: Vec<String>,
     home: Option<String>,
     apps: Vec<App>,
     /// A long press of Home opens Samsung Home.
@@ -114,12 +116,13 @@ fn begins(old: &Service, new: &Service) -> Option<bool> {
 }
 
 /// The text beside the switch. `change` is the state that the service gets now.
-fn state(service: &Service, change: Option<bool>) -> &'static str {
+fn state(service: &Service, change: Option<bool>, by_tv: bool) -> &'static str {
     match (change, service.on, service.running) {
         (Some(true), ..) => "Starting",
         (Some(false), ..) => "Stopping",
         (None, true, true) => "Running",
         (None, true, false) => "Not running",
+        (None, false, true) if by_tv => "The TV starts it",
         // Without the root helpers, the service runs until the next start of the TV.
         (None, false, true) => "Off after a restart",
         (None, false, false) => "",
@@ -169,6 +172,7 @@ impl Screen {
             pictures: Pictures::new(),
             services: None,
             changes: HashMap::new(),
+            by_tv: Vec::new(),
             home: None,
             apps: Vec::new(),
             hold: false,
@@ -255,6 +259,10 @@ impl Screen {
         self.show();
     }
 
+    pub fn set_by_tv(&mut self, services: Vec<String>) {
+        self.by_tv = services;
+    }
+
     pub fn set_services(&mut self, services: Vec<Service>) {
         if self.focus == Focus::Services && services.iter().all(|service| service.required) {
             self.focus = Focus::Home;
@@ -281,8 +289,12 @@ impl Screen {
     /// The end of the request for a service. The user can also refuse it.
     pub fn service_failed(&mut self, id: &str, code: &str) {
         self.changes.remove(id);
-        if code != "cancelled" {
-            self.problem = format!("TizenForge System did not change the service ({code}).");
+        match code {
+            "cancelled" => {}
+            "autostart" => {
+                self.problem = "The TV starts this service itself, and only root can change that. To turn it off, install it again from your PC with tizenforge install --no-autostart. Its data stays.".into();
+            }
+            _ => self.problem = format!("TizenForge System did not change the service ({code})."),
         }
         self.show();
     }
@@ -465,7 +477,7 @@ impl Screen {
                     name: service.label.as_str().into(),
                     picture: self.pictures.get(service.icon.as_ref(), &service.label),
                     on: change.unwrap_or(service.on),
-                    state: state(service, change).into(),
+                    state: state(service, change, self.by_tv.contains(&service.application_id)).into(),
                     busy: change.is_some(),
                     warn: change.is_none() && !service.running,
                     root: service.root,
@@ -536,11 +548,12 @@ mod tests {
         assert_eq!(begins(&ends, &starts), Some(true));
         assert_eq!(begins(&runs, &ends), Some(false));
         assert_eq!((begins(&starts, &starts), begins(&starts, &runs), begins(&ends, &off)), (None, None, None));
-        assert_eq!(state(&runs, Some(true)), "Starting", "the old process");
+        assert_eq!(state(&runs, Some(true), false), "Starting", "the old process");
         assert_eq!(
-            [&runs, &starts, &ends, &off].map(|service| state(service, None)),
+            [&runs, &starts, &ends, &off].map(|service| state(service, None, false)),
             ["Running", "Not running", "Off after a restart", ""]
         );
+        assert_eq!(state(&ends, None, true), "The TV starts it");
     }
 
     #[test]

@@ -107,6 +107,11 @@ fn is_system(package: &str, prefix: &str) -> bool {
     package == system || package == root_package(&system)
 }
 
+/// True when the TV itself starts the service at boot, also when Startup skips it.
+pub fn has_flag(id: &str) -> bool {
+    ApplicationManager::installed_application(id).is_ok_and(|app| app.is_some_and(|app| app.is_on_boot))
+}
+
 /// A service can also get root in another way, so false does not prove that it has no root.
 fn declares_root(app: &ApplicationInfo) -> bool {
     app.metadata.get(CONTEXT).is_some_and(|context| context == "root" || context.starts_with("exact:uid=0;"))

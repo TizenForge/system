@@ -2,7 +2,7 @@
 use super::request::error;
 use super::{ATTEMPTS, IDLE, Owner};
 use crate::ask::Question;
-use crate::{jobs, services};
+use crate::{installer, jobs, services};
 use std::time::{Duration, Instant};
 use tizenforge_app::messages::RemotePort;
 use tizenforge_packages::{ApplicationInfo, ApplicationManager, PackageEventType};
@@ -118,6 +118,7 @@ impl Owner<'_> {
         }
         if self.switch.attempts == ATTEMPTS {
             log::warn!("system: the TV did not turn off {disable:?} and turn on {enable:?}");
+            installer::lost_root();
             self.switch = Switch::default();
             return;
         }
@@ -148,6 +149,11 @@ impl Owner<'_> {
         };
         if state.on == on {
             return self.send_services(id, &remote);
+        }
+        // Without root, only a new installation of the package removes the on-boot flag, and the TV obeys that flag.
+        if !on && !installer::expects_root(self.app) && services::has_flag(&service) {
+            log::info!("system: the TV starts {service} itself, and only root can change this");
+            return self.send(&remote, error(id, "autostart"));
         }
         if remote.application_id == self.startup.settings && (on || !state.asks) {
             return self.set_service(id, &service, on, &remote);
