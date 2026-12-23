@@ -8,8 +8,8 @@ use tizenforge_app::messages::RemotePort;
 use tizenforge_packages::{ApplicationInfo, ApplicationManager, PackageEventType};
 use tizenforge_system_protocol::{Response, Service, encode};
 
-/// At boot, Startup starts the services, and AMD starts them about 30 seconds after the Home app.
-const SERVICES_CHECK: Duration = Duration::from_secs(90);
+/// At boot, Startup starts the services. The page shows a service that did not start as "Starting" until this check.
+const SERVICES_CHECK: Duration = Duration::from_secs(30);
 /// The time between two comparisons while the worker changes the services.
 const SWITCH_CHECK: Duration = Duration::from_millis(500);
 /// A service that starts has a process after this time.
