@@ -8,8 +8,7 @@ mod request;
 use crate::ask::Asking;
 use crate::ended::Ended;
 use crate::off::Off;
-use crate::startup::Startup;
-use crate::{ask, close, installer, jobs, services, time, usb, watch};
+use crate::{ask, close, installer, jobs, services, watch};
 use boot::Switch;
 use change::{Change, Pending};
 use home::Fallback;
@@ -20,6 +19,8 @@ use std::time::{Duration, Instant};
 use tizenforge_app::messages::{Message, MessagePort, RemotePort};
 use tizenforge_app::{AppControlReplyResult, AppControlResult, Application, Bundle, Event};
 use tizenforge_packages::{ApplicationManager, PackageEventState, PackageManager, PackagesEvent};
+use tizenforge_system_core::startup::Startup;
+use tizenforge_system_core::{clock, uptime, usb};
 use tizenforge_system_install::{Places, is_wrapper};
 use tizenforge_system_protocol::{InstallRequest, PORT, Response, decode_request, encode};
 
@@ -69,7 +70,7 @@ pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
     owner.check_start();
     owner.check_services();
     while !app.stopped() {
-        for entry in owner.jobs.take(Path::new(usb::SYS), Instant::now(), time::since_boot()) {
+        for entry in owner.jobs.take(Path::new(usb::SYS), Instant::now(), clock::since_boot()) {
             owner.start_worker(entry, Bundle::default());
         }
         owner.check_home();
@@ -167,12 +168,6 @@ struct Owner<'a> {
     off: Off,
     switch: Switch,
     prefix: String,
-}
-
-pub fn uptime() -> Duration {
-    let text = std::fs::read_to_string("/proc/uptime").unwrap_or_default();
-    let seconds = text.split(' ').next().and_then(|s| s.parse::<f64>().ok()).unwrap_or(f64::MAX);
-    Duration::try_from_secs_f64(seconds).unwrap_or(Duration::MAX)
 }
 
 impl Owner<'_> {

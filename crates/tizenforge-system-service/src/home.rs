@@ -151,7 +151,7 @@ mod tests {
             message,
             Duration::from_secs(8),
             std::path::Path::new("."),
-            &crate::startup::Startup::new("io.github.tizenforge.system", std::path::Path::new(".")),
+            &tizenforge_system_core::startup::Startup::new("io.github.tizenforge.system", std::path::Path::new(".")),
         )?;
         // The user accepts.
         if let Action::Ask(id, crate::ask::Question::Home(target)) = action {

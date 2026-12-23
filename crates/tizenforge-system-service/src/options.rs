@@ -1,8 +1,8 @@
 //! The options that the user can turn on or off. Each one is a file in the data folder of the owner service, and the root
 //! services read it there.
-use crate::{files, keys};
 use std::io;
 use std::path::Path;
+use tizenforge_system_core::{files, keys};
 use tizenforge_system_protocol::SystemOption;
 
 /// The file of an option, and if the option is on while the file exists.
@@ -35,8 +35,8 @@ mod tests {
     use super::*;
     use crate::ask::Question;
     use crate::owner::{Action, dispatch};
-    use crate::startup::Startup;
     use tizenforge_app::messages::{Message, RemotePort};
+    use tizenforge_system_core::startup::Startup;
     use tizenforge_system_protocol::{PORT, REPLIES, Request, Response, decode, encode_request, encode_set_option};
 
     #[test]

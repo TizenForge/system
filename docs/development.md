@@ -10,7 +10,9 @@ use the public client and the DRM crate.
 
 | Directory | Purpose |
 | --- | --- |
-| `crates/tizenforge-system-service` | Owner service, SDK worker, root workers, DRM service and time service |
+| `crates/tizenforge-system-service` | Owner service and SDK worker |
+| `crates/tizenforge-system-root` | The workers with more rights: installer, services, clock, Home key, USB, reaper and DRM service |
+| `crates/tizenforge-system-core` | What the owner service and the workers share: IDs, requests and files. It needs no root |
 | `crates/tizenforge-system-install` | Installation of Android apps, without Tizen calls |
 | `crates/tizenforge-system-confirm` | Dialog that asks the user before an installation, a removal, a disable, a new Home app and a change of an option or a service |
 | `crates/tizenforge-system-settings` | TizenForge app with the Startup page |

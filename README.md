@@ -103,4 +103,4 @@ TizenForge is an independent project. Samsung, Google and The Linux Foundation d
 
 The USB service adapts the plugin `xinput-pads` of
 [vetro-plugins](https://github.com/andrearicci93/vetro-plugins), under the MIT license,
-see [LICENSE-vetro-plugins](crates/tizenforge-system-service/LICENSE-vetro-plugins).
+see [LICENSE-vetro-plugins](crates/tizenforge-system-root/LICENSE-vetro-plugins).

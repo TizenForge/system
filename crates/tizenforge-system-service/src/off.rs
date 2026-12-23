@@ -1,9 +1,9 @@
 //! The services that the user turned off. The TV disables them, and an update of a package enables them again.
-use crate::files::write_atomic;
 use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
 use tizenforge_system_boot::{OFF_FILE, services_off};
+use tizenforge_system_core::files::write_atomic;
 
 pub struct Off {
     file: PathBuf,

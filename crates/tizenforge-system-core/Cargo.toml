@@ -1,0 +1,19 @@
+[package]
+name = "tizenforge-system-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+# A copy of sysfs for the tests of the USB worker.
+fake = []
+
+[dependencies]
+tizenforge-app.workspace = true
+tizenforge-packages.workspace = true
+tizenforge-system-boot.workspace = true
+tizenforge-system-install.workspace = true
+tizenforge-system-protocol.workspace = true
+log.workspace = true
+libc.workspace = true

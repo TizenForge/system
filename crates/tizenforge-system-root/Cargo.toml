@@ -1,0 +1,21 @@
+[package]
+name = "tizenforge-system-root"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+tizenforge-app.workspace = true
+tizenforge-packages.workspace = true
+tizenforge-system.workspace = true
+tizenforge-sys = { workspace = true, features = ["aul", "drmdecrypt"] }
+tizenforge-system-drm.workspace = true
+tizenforge-system-install.workspace = true
+tizenforge-system-protocol.workspace = true
+tizenforge-system-core.workspace = true
+log.workspace = true
+libc.workspace = true
+
+[dev-dependencies]
+tizenforge-system-core = { workspace = true, features = ["fake"] }

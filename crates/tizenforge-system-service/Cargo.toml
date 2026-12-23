@@ -12,11 +12,11 @@ crate-type = ["cdylib"]
 tizenforge-app.workspace = true
 tizenforge-packages.workspace = true
 tizenforge-system.workspace = true
-tizenforge-sys = { workspace = true, features = ["aul", "drmdecrypt"] }
 tizenforge-system-boot.workspace = true
-tizenforge-system-drm.workspace = true
 tizenforge-system-protocol.workspace = true
 tizenforge-system-install.workspace = true
+tizenforge-system-root.workspace = true
+tizenforge-system-core.workspace = true
 tizenforge-apk-wrapper.workspace = true
 log.workspace = true
 libc.workspace = true

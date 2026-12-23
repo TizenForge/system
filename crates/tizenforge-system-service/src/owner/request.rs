@@ -1,12 +1,13 @@
 //! The meaning of each request of an app.
 use crate::ask::Question;
-use crate::startup::Startup;
-use crate::{options, time, watch};
+use crate::{options, watch};
 use std::path::Path;
 use std::time::Duration;
 use tizenforge_app::Bundle;
 use tizenforge_app::messages::{Message, RemotePort};
 use tizenforge_packages::{ApplicationManager, HomeApp};
+use tizenforge_system_core::clock;
+use tizenforge_system_core::startup::Startup;
 use tizenforge_system_protocol::{
     PORT, Request, Response, decode_close, decode_request, decode_servers, decode_set_option, decode_set_service, decode_use_app, encode,
 };
@@ -107,7 +108,7 @@ pub fn dispatch(message: &Message, uptime: Duration, dir: &Path, startup: &Start
             }
             _ => Response::Error("invalid".into()),
         },
-        Some(Request::Time) => Response::Time { servers: time::servers(dir), last: time::last(dir) },
+        Some(Request::Time) => Response::Time { servers: clock::servers(dir), last: clock::last(dir) },
         // The clock of the whole TV depends on the list, and the user chooses it in the TizenForge app.
         Some(Request::SetTime) if caller.application_id != startup.settings => Response::Error("denied".into()),
         Some(Request::SetTime) => {

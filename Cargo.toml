@@ -19,6 +19,8 @@ tizenforge-system-client = { path = "crates/tizenforge-system-client" }
 tizenforge-system-drm = { path = "crates/tizenforge-system-drm" }
 tizenforge-system-protocol = { path = "crates/tizenforge-system-protocol" }
 tizenforge-system-install = { path = "crates/tizenforge-system-install" }
+tizenforge-system-root = { path = "crates/tizenforge-system-root" }
+tizenforge-system-core = { path = "crates/tizenforge-system-core" }
 tizenforge-apk-wrapper = { git = "https://github.com/TizenForge/apk-wrapper.git" }
 sha2 = "0.11"
 log = "0.4"

@@ -1,15 +1,15 @@
 //! The work that the owner service gives to a worker without a request of an app. Each worker reads the state itself, so
 //! a start without need does no harm.
-use crate::{time, usb};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tizenforge_app::{AppControl, Application, Bundle, LaunchId};
+use tizenforge_system_core::{clock, id, usb};
 
 const SCAN: Duration = Duration::from_secs(2);
 
 /// Starts an entry of this package, or gives a request to it when it runs. Requires appmanager.launch.
 pub fn start(app: &Application, entry: &str, data: Bundle) -> tizenforge_app::Result<LaunchId> {
-    let mut control = AppControl::new(format!("{}.{entry}", app.package_id()));
+    let mut control = AppControl::new(id(app.package_id(), entry));
     control.extra_data = data;
     control.send_launch_request_async(app)
 }
@@ -45,8 +45,8 @@ impl Jobs {
             entries.push("usb");
         }
         if since_boot >= self.clock_at {
-            self.clock_at = since_boot + time::INTERVAL;
-            if !time::servers(&self.dir).is_empty() {
+            self.clock_at = since_boot + clock::INTERVAL;
+            if !clock::servers(&self.dir).is_empty() {
                 entries.push("time");
             }
         }
@@ -72,9 +72,9 @@ mod tests {
             jobs.take(&dir.join("sys"), now, since_boot)
         };
         assert_eq!(take(&mut Jobs::new(&dir, false), hour), ["time"], "the default server");
-        time::save_servers(&dir, &[]).unwrap();
+        clock::save_servers(&dir, &[]).unwrap();
         assert!(take(&mut Jobs::new(&dir, false), hour).is_empty());
-        time::save_servers(&dir, &["192.0.2.1".into()]).unwrap();
+        clock::save_servers(&dir, &["192.0.2.1".into()]).unwrap();
         let mut jobs = Jobs::new(&dir, true);
         assert_eq!(take(&mut jobs, hour), ["time", "reap"]);
         assert!(take(&mut jobs, hour * 6).is_empty());

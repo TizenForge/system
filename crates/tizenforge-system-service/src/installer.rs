@@ -3,10 +3,11 @@ use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use tizenforge_apk_wrapper::{Limits, Requests};
-use tizenforge_app::{AppControl, Application, Bundle, Event, LaunchId};
+use tizenforge_app::{AppControl, Application, Bundle, LaunchId};
 use tizenforge_packages::ApplicationManager;
-use tizenforge_system_install::{Job, Pkgcmd, Places, ROOT_CALLER, Record, answer, cancel, is_wrapper, run as run_job};
-use tizenforge_system_protocol::{Action, Apk, Install, InstallRequest, Phase, encode_install};
+use tizenforge_system_core::startup::Startup;
+use tizenforge_system_install::{Places, ROOT_CALLER, Record, answer, cancel, is_wrapper};
+use tizenforge_system_protocol::{Apk, Install, InstallRequest, Phase, encode_install};
 
 /// The first worker after a TV start waits for the root bootstrap.
 const START: Duration = Duration::from_secs(30);
@@ -269,7 +270,7 @@ fn fail(dir: &Path, job: u64, detail: &str) {
 }
 
 fn worker_id(app: &Application) -> String {
-    format!("{}.install", app.package_id())
+    tizenforge_system_core::id(app.package_id(), "install")
 }
 
 /// Returns the reply.
@@ -296,7 +297,7 @@ pub fn handle(
             }
             _ if !now.phase.is_final() => Err("busy"),
             InstallRequest::Remove { package } | InstallRequest::Disable { package }
-                if package == app.package_id() || crate::startup::Startup::new(app.package_id(), dir).protects(package) =>
+                if package == app.package_id() || Startup::new(app.package_id(), dir).protects(package) =>
             {
                 Err("home")
             }
@@ -336,9 +337,7 @@ fn start(
         "unavailable"
     })?;
     let mut control = AppControl::new(worker_id(app));
-    control.extra_data = request.encode(job);
-    control.extra_data.add("caller", caller);
-    control.extra_data.add("any", right.install.to_string());
+    control.extra_data = tizenforge_system_core::install::request(job, caller, right.install, request);
     log::info!("system: job {job} of {caller}");
     // `ask` sends the launch.
     *started = Some(Started { job, at: Instant::now(), worker: Launch::new(control), dialog: None });
@@ -358,60 +357,6 @@ pub fn launch_failed(dir: &Path, started: &mut Option<Started>, launch: LaunchId
     {
         refuse(dir, s.job);
     }
-}
-
-/// The caller and its right come from the owner service, and only that service can start a job.
-fn job(package: &str, caller: Option<&str>, data: &Bundle) -> Option<(u64, Job)> {
-    if caller != Some(package) {
-        return None;
-    }
-    let number = data.get("id")?.parse().ok()?;
-    let caller: String = data.get("caller")?.into();
-    let (package, action) = match InstallRequest::decode(data)?.ok()? {
-        InstallRequest::Install { files, icon } => {
-            let job = Job::Install { files, icon: icon.map(Into::into), caller, any: data.get("any")? == "true" };
-            return Some((number, job));
-        }
-        InstallRequest::Remove { package } => (package, Action::Remove),
-        InstallRequest::Disable { package } => (package, Action::Disable),
-        InstallRequest::Enable { package } => (package, Action::Enable),
-        _ => return None,
-    };
-    let job = Job::Change { package, action, caller };
-    Some((number, job))
-}
-
-/// Requires the root context to install packages.
-pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
-    // SAFETY: geteuid has no preconditions.
-    if unsafe { libc::geteuid() } != 0 {
-        return Err("the installer requires the root context".into());
-    }
-    let places = Places::tv(app.package_id());
-    places.clean_work();
-    let dir = places.data.join(app.package_id()).join("data");
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !app.stopped() && Instant::now() < deadline {
-        for event in app.wait(deadline.saturating_duration_since(Instant::now()))? {
-            let Event::AppControl(control) = event else {
-                continue;
-            };
-            let caller = control.caller_application_id();
-            if caller == Some(app.package_id()) && control.extra_data.get("op") == Some("tile") {
-                // The owner names an installed app that was the Home app.
-                if let Some(home) = control.extra_data.get("app") {
-                    crate::tile::add(home);
-                }
-                return Ok(());
-            }
-            if let Some((number, job)) = job(app.package_id(), caller, &control.extra_data) {
-                let mut record = Record::resume(&dir, number);
-                run_job(&job, &places, &Pkgcmd, &mut record);
-                return Ok(());
-            }
-        }
-    }
-    Ok(())
 }
 
 #[cfg(test)]
@@ -476,18 +421,5 @@ mod tests {
         assert_eq!(parse_request("tizenforge-install 1\nnonce 1\n"), (Some(1), Err("the request names no APK".into())));
         assert!(parse_request(&format!("tizenforge-install 1\nnonce 1\napk /a b {sha}\n")).1.is_err());
         assert!(parse_request(&format!("tizenforge-install 1\nnonce 1\nicon /i\napk /a {sha}\n")).1.is_err());
-    }
-
-    #[test]
-    fn the_worker_accepts_jobs_of_its_own_package_only() {
-        let file = Apk { path: "/a".into(), sha256: "0".repeat(64) };
-        let mut data = InstallRequest::Install { files: vec![file], icon: None }.encode(4);
-        data.add("caller", "org.store");
-        data.add("any", "false");
-        assert!(job("org.test.system", Some("org.other"), &data).is_none());
-        assert!(job("org.test.system", None, &data).is_none());
-        let (number, parsed) = job("org.test.system", Some("org.test.system"), &data).unwrap();
-        assert_eq!(number, 4);
-        assert!(matches!(parsed, Job::Install { any: false, caller, .. } if caller == "org.store"));
     }
 }

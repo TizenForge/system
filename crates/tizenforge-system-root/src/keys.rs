@@ -7,7 +7,6 @@
 //!
 //! A Home key that the user holds for [`HOLD`] opens Samsung Home and ends the chosen Home app. AMD accepts a launch
 //! of an app that hangs, so this is the way out of a Home app that does not answer.
-use crate::startup::Startup;
 use std::collections::{HashMap, HashSet};
 use std::ffi::{CString, c_char, c_int, c_ulong};
 use std::fs::{self, File, OpenOptions};
@@ -24,7 +23,9 @@ use tizenforge_app::{Application, Event};
 use tizenforge_packages::HomeApp;
 use tizenforge_sys::{aul, bundle};
 use tizenforge_system::Vconf;
-use tizenforge_system_install::Places;
+use tizenforge_system_core::keys::{OFF, set_escape};
+use tizenforge_system_core::startup::Startup;
+use tizenforge_system_core::{data, uptime};
 
 /// The code of the Home key on the remote controls of the TV.
 pub const HOME: u16 = 63;
@@ -44,8 +45,6 @@ const OWNER: u32 = 5001;
 const LCD_OFF: i32 = 3;
 const PM_STATE: &str = "memory/pm/state";
 const HOME_APP: &str = "db/appfw/home_appid";
-/// With this file in the data folder of the owner service, the service gives the remote controls back.
-pub const OFF: &str = "keys-off";
 /// A Bluetooth remote connects after the start of the service.
 const SCAN: Duration = Duration::from_secs(2);
 const POLL: c_int = 500;
@@ -57,7 +56,7 @@ pub const HOLD: Duration = Duration::from_secs(3);
 pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
     let package = app.package_id();
     // The owner service keeps the choice of Startup in its data folder. A root app has another one.
-    let dir = Places::tv(package).data.join(package).join("data");
+    let dir = data(package);
     let startup = Startup::new(package, &dir);
     let startup_id = startup.id.clone();
     // The query of AMD writes two log lines, so the check every 2 s reads the setting that AMD reads.
@@ -67,8 +66,8 @@ pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
     let active = Arc::new(AtomicBool::new(wanted()));
     let stop = Arc::new(AtomicBool::new(false));
     let (requests, received) = channel();
-    let data = dir.clone();
-    let worker = std::thread::Builder::new().name("keys-open".into()).spawn(move || open_home(&startup, &data, &received))?;
+    let shared = dir.clone();
+    let worker = std::thread::Builder::new().name("keys-open".into()).spawn(move || open_home(&startup, &shared, &received))?;
     let input = {
         let (active, stop) = (active.clone(), stop.clone());
         std::thread::Builder::new().name("keys-input".into()).spawn(move || Remotes::default().run(&active, &stop, &requests))?
@@ -145,7 +144,7 @@ fn escape(startup: &Startup, dir: &Path) -> Result<(String, c_int), String> {
         // SAFETY: the ID is a valid C string.
         let pid = unsafe { aul::aul_app_get_pid_for_uid(c_id.as_ptr(), OWNER) }.map(|r| r.value).unwrap_or(-1);
         if pid > 0 {
-            crate::watch::set_escape(dir, crate::owner::uptime());
+            set_escape(dir, uptime());
             // SIGKILL also ends a stopped process. Only a positive pid names one process.
             // SAFETY: kill has no memory preconditions.
             if unsafe { libc::kill(pid, libc::SIGKILL) } == 0 {

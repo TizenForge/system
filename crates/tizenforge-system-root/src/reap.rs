@@ -8,6 +8,7 @@ use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 use std::path::Path;
 use std::time::{Duration, Instant};
 use tizenforge_app::{Application, Event};
+use tizenforge_system_core::from_owner;
 use tizenforge_system_install::{Places, is_wrapper};
 use tizenforge_system_protocol::decode_close;
 
@@ -57,7 +58,7 @@ pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
             match event {
                 Event::Terminate => return Ok(()),
                 // Each app can start this service, and only the owner service checks a request.
-                Event::AppControl(control) if control.caller_application_id() == Some(app.package_id()) => {
+                Event::AppControl(control) if from_owner(app.package_id(), control.caller_application_id()) => {
                     settled = Instant::now() + SETTLE;
                     if let Some((id, pid)) = decode_close(&control.extra_data) {
                         match close(pid) {

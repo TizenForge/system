@@ -1,12 +1,15 @@
 //! The watch of the Home app, which Tizen does not start again after a crash.
 use super::change::Change;
-use super::{ATTEMPTS, BOOT_WINDOW, Owner, uptime};
+use super::{ATTEMPTS, BOOT_WINDOW, Owner};
 use crate::watch;
 use std::path::Path;
 use std::time::{Duration, Instant};
-use tizenforge_app::{AppControl, Bundle};
+use tizenforge_app::AppControl;
 use tizenforge_packages::{AppState, ApplicationManager, HomeApp};
 use tizenforge_system::Display;
+use tizenforge_system_core::install::tile;
+use tizenforge_system_core::keys::take_escape;
+use tizenforge_system_core::uptime;
 use tizenforge_system_install::Places;
 use tizenforge_system_protocol::Request;
 
@@ -68,7 +71,7 @@ impl Owner<'_> {
         if !on || !self.startup.current().is_ok_and(|home| home == id) {
             return;
         }
-        if watch::take_escape(&self.dir, uptime()) {
+        if take_escape(&self.dir, uptime()) {
             log::info!("system: the user held Home to end {id}");
             self.watch.reset();
         } else {
@@ -180,11 +183,8 @@ impl Owner<'_> {
         if !installed(home) {
             return;
         }
-        let mut data = Bundle::default();
-        data.add("op", "tile");
-        data.add("app", home);
         log::info!("system: the root worker adds a Samsung Home tile for {home}");
-        self.start_worker("install", data);
+        self.start_worker("install", tile(home));
     }
 
     /// Opens a Home app, but never on top of an app that the user watches.

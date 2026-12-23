@@ -2,11 +2,12 @@
 use super::Owner;
 use super::home::{LAST_HOME, last_home};
 use super::request::error;
-use crate::{files, watch, worker};
+use crate::{watch, worker};
 use std::time::{Duration, Instant};
 use tizenforge_app::messages::RemotePort;
 use tizenforge_app::{AppControlReplyResult, Bundle, LaunchId};
 use tizenforge_packages::{ApplicationManager, HomeApp};
+use tizenforge_system_core::files::write_atomic;
 use tizenforge_system_protocol::{Request, Response, decode, encode};
 
 const WORKER_TIMEOUT: Duration = Duration::from_secs(15);
@@ -132,7 +133,7 @@ impl Owner<'_> {
     pub(super) fn finish(&mut self, (change, remote): (Change, Option<RemotePort>), result: Result<Response, String>) {
         if result.is_ok() && change.home == Request::UseLauncher {
             let file = self.dir.join(LAST_HOME);
-            if let Err(e) = files::write_atomic(&file, &change.target) {
+            if let Err(e) = write_atomic(&file, &change.target) {
                 log::warn!("system: cannot save the Home app: {e}");
             }
             // An app that asks for itself is a launcher. The user can also select an app that is none.

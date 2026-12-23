@@ -2,9 +2,10 @@
 use super::Owner;
 use super::request::{Action, error};
 use crate::ask::{Asking, Question};
-use crate::{options, time};
+use crate::options;
 use tizenforge_app::Bundle;
 use tizenforge_app::messages::RemotePort;
+use tizenforge_system_core::clock;
 use tizenforge_system_protocol::{Request, Response, encode};
 
 impl Owner<'_> {
@@ -73,8 +74,8 @@ impl Owner<'_> {
 
     /// Saves a new list and lets the time service start a synchronization at once.
     pub(super) fn set_time(&self, id: u64, servers: &[String], remote: &RemotePort) {
-        if time::servers(&self.dir) != servers
-            && let Err(e) = time::save_servers(&self.dir, servers)
+        if clock::servers(&self.dir) != servers
+            && let Err(e) = clock::save_servers(&self.dir, servers)
         {
             log::warn!("system: cannot save the time servers: {e}");
             return self.send(remote, error(id, "unavailable"));
@@ -82,6 +83,6 @@ impl Owner<'_> {
         // A running service gets the request as an event, and a stopped one starts.
         self.start_worker("time", Bundle::default());
         log::info!("system: {} set the time servers {servers:?}", remote.application_id);
-        self.send(remote, encode(id, Response::Time { servers: servers.into(), last: time::last(&self.dir) }));
+        self.send(remote, encode(id, Response::Time { servers: servers.into(), last: clock::last(&self.dir) }));
     }
 }

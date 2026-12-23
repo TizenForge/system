@@ -108,7 +108,7 @@ impl Owner<'_> {
         self.switch.attempts += 1;
         self.switch.worker = Some(now);
         log::info!("system: turns off {disable:?} and turns on {enable:?}");
-        self.start_worker("services", services::change(&disable, &enable));
+        self.start_worker("services", tizenforge_system_core::services::change(&disable, &enable));
         self.switch.ending = disable;
     }
 

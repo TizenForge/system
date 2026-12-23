@@ -4515,6 +4515,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "tizenforge-system-core"
+version = "0.2.0"
+dependencies = [
+ "libc",
+ "log",
+ "tizenforge-app",
+ "tizenforge-packages",
+ "tizenforge-system-boot",
+ "tizenforge-system-install",
+ "tizenforge-system-protocol",
+]
+
+[[package]]
 name = "tizenforge-system-drm"
 version = "0.2.0"
 
@@ -4549,6 +4562,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "tizenforge-system-root"
+version = "0.2.0"
+dependencies = [
+ "libc",
+ "log",
+ "tizenforge-app",
+ "tizenforge-packages",
+ "tizenforge-sys",
+ "tizenforge-system",
+ "tizenforge-system-core",
+ "tizenforge-system-drm",
+ "tizenforge-system-install",
+ "tizenforge-system-protocol",
+]
+
+[[package]]
 name = "tizenforge-system-service"
 version = "0.2.0"
 dependencies = [
@@ -4557,12 +4586,12 @@ dependencies = [
  "tizenforge-apk-wrapper",
  "tizenforge-app",
  "tizenforge-packages",
- "tizenforge-sys",
  "tizenforge-system",
  "tizenforge-system-boot",
- "tizenforge-system-drm",
+ "tizenforge-system-core",
  "tizenforge-system-install",
  "tizenforge-system-protocol",
+ "tizenforge-system-root",
 ]
 
 [[package]]

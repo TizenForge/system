@@ -131,7 +131,7 @@
           id = "system";
           repository = "https://github.com/TizenForge/system";
           licenses = {
-            "vetro-plugins-LICENSE.txt" = ./crates/tizenforge-system-service/LICENSE-vetro-plugins;
+            "vetro-plugins-LICENSE.txt" = ./crates/tizenforge-system-root/LICENSE-vetro-plugins;
             "THIRD-PARTY-confirm.txt" = "${confirmApp.licenseFolder}/THIRD-PARTY.txt";
             "THIRD-PARTY-settings.txt" = "${settingsApp.licenseFolder}/THIRD-PARTY.txt";
             "THIRD-PARTY-startup.txt" = "${(startupApp home).licenseFolder}/THIRD-PARTY.txt";

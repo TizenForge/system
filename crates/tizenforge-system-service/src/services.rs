@@ -4,11 +4,9 @@ use crate::off::Off;
 use crate::watch::Version;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
-use tizenforge_app::{Application, Bundle, Event};
 use tizenforge_packages::{ApplicationComponentType, ApplicationInfo, ApplicationManager};
 use tizenforge_system_boot::{ON_BOOT, off_warning, starts_at_boot};
-use tizenforge_system_install::{PackageManager, Pkgcmd};
-use tizenforge_system_protocol::{Service, valid_id};
+use tizenforge_system_protocol::Service;
 
 /// The first wait before a start. Each start that ends before [`STABLE`] doubles it.
 const FIRST: Duration = Duration::from_secs(2);
@@ -180,48 +178,6 @@ pub fn states(prefix: &str, off: &Off, ending: &[String]) -> Option<Vec<Service>
     Some(services)
 }
 
-/// The root worker changes these services.
-pub fn change(disable: &[String], enable: &[String]) -> Bundle {
-    let mut data = Bundle::default();
-    // The TV refuses a launch request with an empty text.
-    for (key, ids) in [("disable", disable), ("enable", enable)].into_iter().filter(|(_, ids)| !ids.is_empty()) {
-        data.add(key, ids.join("\n"));
-    }
-    data
-}
-
-fn changes(package: &str, caller: Option<&str>, data: &Bundle) -> Vec<(String, bool)> {
-    if caller != Some(package) {
-        return Vec::new();
-    }
-    let read = |key| data.get(key).unwrap_or_default().split('\n').filter(|id| valid_id(id)).map(String::from);
-    read("disable").map(|id| (id, false)).chain(read("enable").map(|id| (id, true))).collect()
-}
-
-/// Requires the root context to disable an app of another package.
-pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
-    // SAFETY: geteuid has no preconditions.
-    if unsafe { libc::geteuid() } != 0 {
-        return Err("the service worker requires the root context".into());
-    }
-    let deadline = Instant::now() + Duration::from_secs(5);
-    while !app.stopped() && Instant::now() < deadline {
-        for event in app.wait(deadline.saturating_duration_since(Instant::now()))? {
-            let Event::AppControl(control) = event else {
-                continue;
-            };
-            for (id, on) in changes(app.package_id(), control.caller_application_id(), &control.extra_data) {
-                match Pkgcmd.enable(&id, on) {
-                    Ok(()) => log::info!("system: {id} is {}", if on { "on" } else { "off" }),
-                    Err(e) => log::warn!("system: cannot turn {id} {}: {e}", if on { "on" } else { "off" }),
-                }
-            }
-            return Ok(());
-        }
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -302,16 +258,6 @@ mod tests {
         assert!(with("root") && with("exact:uid=0;gid=0;groups=;caps=;smack=User"));
         assert!(!with("sdk") && !with("exact:uid=5001;gid=100;groups=;caps=;smack=_"));
         assert!(!declares_root(&service("org.other.svc", true, true)));
-    }
-
-    #[test]
-    fn the_worker_obeys_only_its_own_package() {
-        let data = change(&["io.tf.a".into()], &["io.tf.b".into(), "io.tf.c".into()]);
-        let expected = [("io.tf.a", false), ("io.tf.b", true), ("io.tf.c", true)].map(|(id, on)| (id.to_string(), on));
-        assert_eq!(changes("io.tf.system", Some("io.tf.system"), &data), expected);
-        assert!(changes("io.tf.system", Some("org.other"), &data).is_empty());
-        assert!(changes("io.tf.system", None, &data).is_empty());
-        assert!(changes("io.tf.system", Some("io.tf.system"), &change(&[], &[])).is_empty());
     }
 
     #[test]
