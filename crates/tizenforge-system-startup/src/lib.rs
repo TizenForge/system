@@ -14,6 +14,8 @@ mod splash;
 /// This file exists while the boot work runs. When a boot finds it, the boot work crashed at the boot before, or the TV
 /// lost its power. That boot skips the work.
 const BOOT_UNFINISHED: &str = "boot-unfinished";
+/// The seconds after power on in which a first start belongs to the boot. The TV opens Startup after about 8 to 10 seconds.
+const BOOT_TIME: f64 = 60.0;
 /// A failed launch of the Home app does not select Samsung Home when a launch of the same app passed in this time.
 const RECENT_LAUNCH: Duration = Duration::from_secs(10);
 /// After this number of starts without an open Home app in one power cycle, the app opens Samsung Home.
@@ -68,6 +70,22 @@ fn uptime() -> f64 {
     text.split(' ').next().and_then(|s| s.parse().ok()).unwrap_or(f64::MAX)
 }
 
+/// Gives false after a boot that did not finish the boot work. The TV can also open Startup for the first time at a power
+/// off after setup. That start leaves no marker, because the power off is not a crash of the boot work.
+fn boot_work_allowed(unfinished: &Path, uptime: f64) -> bool {
+    if uptime >= BOOT_TIME {
+        return true;
+    }
+    if std::fs::remove_file(unfinished).is_ok() {
+        log::warn!("startup: the boot work did not finish at the last boot, so this boot does not do it");
+        return false;
+    }
+    if let Err(e) = std::fs::write(unfinished, "") {
+        log::warn!("startup: cannot write {}: {e}", unfinished.display());
+    }
+    true
+}
+
 fn main(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
     let dir = app.directory_info().data;
     let package = app.package_id().to_string();
@@ -83,15 +101,7 @@ fn main(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
     }
     let unfinished = dir.join(BOOT_UNFINISHED);
     let boot = first_start(runtime.as_deref(), &id) && !safe;
-    let boot = boot && {
-        let found = std::fs::remove_file(&unfinished).is_ok();
-        if found {
-            log::warn!("startup: the boot work did not finish at the last boot, so this boot does not do it");
-        } else if let Err(e) = std::fs::write(&unfinished, "") {
-            log::warn!("startup: cannot write {}: {e}", unfinished.display());
-        }
-        !found
-    };
+    let boot = boot && boot_work_allowed(&unfinished, uptime());
     let window = boot.then(|| Window::new(app).inspect_err(|e| log::warn!("startup: no splash: {e}")).ok()).flatten();
     let splash =
         window.as_ref().and_then(|window| splash::Splash::show(window).inspect_err(|e| log::warn!("startup: no splash: {e}")).ok());
@@ -258,5 +268,17 @@ mod tests {
         std::fs::remove_file(&file).unwrap();
         assert_eq!(count_start(&file), 0);
         std::fs::remove_file(&file).unwrap();
+    }
+
+    #[test]
+    fn only_an_unfinished_boot_stops_the_next_boot_work() {
+        let marker = std::env::temp_dir().join(format!("tf-boot-unfinished-{}", std::process::id()));
+        let _ = std::fs::remove_file(&marker);
+        assert!(boot_work_allowed(&marker, 220.0));
+        assert!(!marker.exists(), "a first start before a power off leaves no marker");
+        assert!(boot_work_allowed(&marker, 10.0) && marker.exists());
+        assert!(!boot_work_allowed(&marker, 10.0), "the last boot did not finish");
+        assert!(boot_work_allowed(&marker, 10.0), "the boot after that tries again");
+        let _ = std::fs::remove_file(&marker);
     }
 }
