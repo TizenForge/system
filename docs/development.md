@@ -137,13 +137,11 @@ panel care. deviced then puts the TV into background standby, and Tizen starts n
 Home in standby. When the screen comes on again, Tizen starts the launcher.
 So the reboot check of `tizenforge` fails after a plain reboot even when Home is set.
 
-Manifest order matters on the S90C. The first app in the manifest is the main app of the package, and a launch of it can
-start another app of the package. On 2026-12-19, the owner service in this place received its own worker request. On
-2026-12-22, the question dialog was the first app. A launch of it started Startup, which was the Home app of the TV, so no
-question appeared. When Startup was the first app, a launch of it in the smoke test started the question dialog. A separate
-executable name and a custom operation do not help. The exact rule of the TV is not known. So the first entry of `extraApps`
-in `flake.nix` is the service `<prefix>.system.first`, which has no function and which nothing starts. It must stay the first
-entry. `tests/tv/check.sh` starts each app with a window and looks for its log.
+The app database of Samsung (`webappservice`) has one row for a package. `app_id` is the first UI app, and `app_tizen_id` is
+the last UI app. For a launch of `app_id`, the TV starts `app_tizen_id`. On 2026-12-23, Startup was the first UI app of this
+package, so the TV opened the TizenForge app at boot in place of Startup. A service as the first entry does not help, because
+the TV puts the UI apps before the services. `nativeApp` of the loader adds the hidden UI app `<prefix>.system.first` as the
+first entry, and nothing starts it. `tests/tv/check.sh` starts each app with a window and looks for its log.
 
 On 2026-12-19 the production packages of an earlier version, which also wrote TV
 settings, passed a check of Home changes. The launcher changed Home to Samsung and

@@ -88,8 +88,6 @@
           };
           # Without root the installer runs as the owner and installs over SDB. It signs with the public keys.
           installerUser = onDemand "install-user" "System Installer" "owner";
-          # The TV starts another app of the package in place of the first entry, so nothing starts this one.
-          first = onDemand "first" "System Package" "owner";
           # The dialog has its own library, so that the service does not load Slint.
           confirm = {
             appId = "${prefix}.system.confirm";
@@ -158,7 +156,8 @@
           # packagemanager.info: an update of a package enables a service that the user turned off.
           # internet: without root, the owner service asks the time servers.
           privileges = [ "appmanager.launch" "packagemanager.info" "internet" ];
-          extraApps = [ first startup confirm settings installerUser ];
+          # For a launch of the first UI app the TV starts the last one. nativeApp adds the hidden app `.system.first` for that.
+          extraApps = [ startup confirm settings installerUser ];
           inherit prefix;
         });
       # The optional helpers of System that need more rights than an app. System starts them and works without them.

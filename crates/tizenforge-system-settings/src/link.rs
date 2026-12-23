@@ -11,14 +11,19 @@ const QUESTION: Duration = Duration::from_secs(85);
 const READ: Duration = Duration::from_secs(2);
 /// The same time while a service starts or ends.
 const READ_CHANGE: Duration = Duration::from_millis(500);
+/// The time for the service to open its port after a start.
+const START: Duration = Duration::from_secs(5);
 
 pub struct Link {
+    app: Application,
     client: SystemClient,
     /// The package of System, which is also the package of this app.
     system: String,
     /// The requests without an answer, and the end of the wait.
     pending: Vec<(u64, Sent, Instant)>,
     read: Option<Instant>,
+    /// The last start of the service, while it has no port.
+    started: Option<Instant>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,7 +34,14 @@ enum Sent {
 
 impl Link {
     pub fn new(app: &Application) -> tizenforge_app::Result<Link> {
-        Ok(Link { client: SystemClient::new(app, app.package_id())?, system: app.package_id().into(), pending: Vec::new(), read: None })
+        Ok(Link {
+            app: app.clone(),
+            client: SystemClient::new(app, app.package_id())?,
+            system: app.package_id().into(),
+            pending: Vec::new(),
+            read: None,
+            started: None,
+        })
     }
 
     fn sent(&mut self, id: tizenforge_app::Result<u64>, sent: Sent, wait: Duration) {
@@ -40,9 +52,26 @@ impl Link {
         }
     }
 
-    fn ask(&mut self, request: Request) {
+    /// Gives false when the service has no port.
+    fn ask(&mut self, request: Request) -> bool {
         let id = self.client.send(request);
+        let sent = id.is_ok();
         self.sent(id, Sent::Read(request), ANSWER);
+        sent
+    }
+
+    /// Startup starts the service at boot, but this app can also open when Startup did not run.
+    fn start_service(&mut self, screen: &mut Screen) {
+        if self.started.is_some_and(|at| at.elapsed() < START) {
+            return;
+        }
+        if self.started.replace(Instant::now()).is_some() {
+            screen.silent(true);
+        }
+        match tizenforge_system_boot::start_service(&self.app, &self.system) {
+            Ok(_) => log::info!("settings: starts {}", self.system),
+            Err(e) => log::warn!("settings: cannot start {}: {e}", self.system),
+        }
     }
 
     /// Reads all values again, for example after another app was in front.
@@ -81,7 +110,13 @@ impl Link {
         let waits = self.pending.iter().any(|(_, sent, _)| *sent == Sent::Read(Request::Services));
         if !waits && self.read.is_none_or(|at| at <= now) {
             self.read = Some(now + if screen.changes() { READ_CHANGE } else { READ });
-            self.ask(Request::Services);
+            if !self.ask(Request::Services) {
+                self.start_service(screen);
+            } else if self.started.take().is_some() {
+                self.ask(Request::Home);
+                self.ask(Request::Options);
+                self.ask(Request::Time);
+            }
             // The result of the synchronization comes later.
             if screen.time_waits() {
                 self.ask(Request::Time);

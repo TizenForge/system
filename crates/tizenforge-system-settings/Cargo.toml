@@ -14,6 +14,7 @@ tizenforge-packages.workspace = true
 tizenforge-system.workspace = true
 tizenforge-dialog = { git = "https://github.com/TizenForge/platform.git" }
 tizenforge-slint = { git = "https://github.com/TizenForge/platform.git" }
+tizenforge-system-boot.workspace = true
 tizenforge-system-client.workspace = true
 slint = { version = "=1.19.1", default-features = false, features = ["std", "compat-1-2", "renderer-femtovg"] }
 log.workspace = true
