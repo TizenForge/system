@@ -15,9 +15,10 @@ see [Home watch](#home-watch). When the file is empty or its app is not installe
 the default Home app.
 
 `tizenforge home set <app ID>` is the only route from the host. It does not update `home-app`.
-Run `tizenforge home set com.samsung.tv.csfs` to return to Samsung Home without the service. When
-Startup is the Home app of the TV, `tizenforge home set --root <app ID>` writes the choice of Startup
-through the root session. Use `tizenforge home set --tv com.samsung.tv.csfs` to remove Startup as
+`tizenforge home set --boot <app ID>` changes only the app that the TV opens at its start, without root.
+Run `tizenforge home set samsung` to return to Samsung Home without the service. When
+Startup is the Home app of the TV, `tizenforge home set <app ID>` writes the choice of Startup
+through the root session. Use `tizenforge home set --tv samsung` to remove Startup as
 the Home app of the TV.
 
 ## Startup

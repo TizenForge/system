@@ -109,7 +109,7 @@ and to the launcher again. Each write set `home_appid`, `auto_start` and kept
 `is_root_cold_boot` at 2. The first write took 4.0 seconds and the next writes
 took 0.8 seconds. `tizenforge home set com.samsung.tv.csfs` restored Samsung Home.
 
-After `tizenforge power --root reboot`, the service ran 28 seconds after the boot and Home
+After `tizenforge power reboot`, the service ran 28 seconds after the boot and Home
 stayed the launcher. After `kill -9` of the service, Tizen started it again.
 The launcher itself did not start at that boot. A second reboot without the
 system package gave the same result, so the service does not cause this.

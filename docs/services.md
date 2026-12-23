@@ -195,7 +195,7 @@ The service takes the remote controls only while it is on. It is on while both o
   `/opt/usr/home/owner/apps_rw/<prefix>.system/data/`.
 
 When it is off, the service gives the remote controls back within 2 seconds, removes the copies, and waits. So a
-change of the Home app of the TV to Samsung Home, for example with `tizenforge home set --tv com.samsung.tv.csfs`, turns
+change of the Home app of the TV to Samsung Home, for example with `tizenforge home set --tv samsung`, turns
 it off. To turn it off and keep Startup, an app can use [`set_option`](client.md#turn-an-option-on-or-off) with
 `HomeKey`. You can also create the file as root, for example in TizenForge SSH:
 

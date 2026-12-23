@@ -66,7 +66,7 @@ or without a valid `id` gets no reply. The reply has the same `id`. `result` is 
 [Android apps](android-apps.md) give the fields of the other operations.
 
 An app without this code can also be the Home app: `tizenforge home set <app ID>` selects it. When Startup is
-the Home app of the TV, `tizenforge home set --root <app ID>` gives the choice to Startup.
+the Home app of the TV, `tizenforge home set <app ID>` gives the choice to Startup.
 
 ## Turn an option on or off
 
