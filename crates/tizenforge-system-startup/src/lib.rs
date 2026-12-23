@@ -23,8 +23,9 @@ const FAILED_STARTS: u32 = 2;
 
 /// The Home app opens after this time when the TV does not report that the splash is visible.
 const SPLASH: Duration = Duration::from_secs(2);
-/// The splash goes after this time when the Home app does not cover it.
-const HAND_OVER: Duration = Duration::from_secs(5);
+/// The splash goes after this time when the Home app does not cover it. The first start of the Launcher after an
+/// installation took 7 seconds on the S90C, and live TV shows behind the splash.
+const HAND_OVER: Duration = Duration::from_secs(15);
 /// The wait of the event loop while the boot work runs.
 const STEP: Duration = Duration::from_millis(20);
 
