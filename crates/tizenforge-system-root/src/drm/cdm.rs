@@ -7,6 +7,10 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use tizenforge_sys::drmdecrypt::{self, drm_cipher_data, drm_secure_handle, drm_subsample, drm_subsample_list};
 use tizenforge_system_drm::{Decrypted, Key, KeyStatus, Packet, code};
 
+// The TV copies this number of bytes of each packet to the TrustZone.
+#[cfg(target_pointer_width = "32")]
+const _: () = assert!(size_of::<drm_cipher_data>() == 68);
+
 /// The layout of `std::string` in libstdc++. A short string points into itself, so it must not move.
 #[repr(C)]
 struct CxxString {
@@ -361,6 +365,9 @@ impl Cdm {
             iv_length: packet.iv.len() as u32,
             subsamples: &list,
             split: null(),
+            use_pattern: false,
+            crypt_byte_block: 0,
+            skip_byte_block: 0,
         };
         let mut own = drm_secure_handle { handle: 0, size: 0, secure: 0 };
         let packets = &raw const cipher;
