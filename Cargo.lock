@@ -4530,7 +4530,7 @@ dependencies = [
 
 [[package]]
 name = "tizenforge-system-boot"
-version = "0.2.1"
+version = "0.2.3"
 dependencies = [
  "log",
  "tizenforge-app",
@@ -4540,7 +4540,7 @@ dependencies = [
 
 [[package]]
 name = "tizenforge-system-client"
-version = "0.2.1"
+version = "0.2.3"
 dependencies = [
  "tizenforge-app",
  "tizenforge-packages",
@@ -4549,7 +4549,7 @@ dependencies = [
 
 [[package]]
 name = "tizenforge-system-confirm"
-version = "0.2.1"
+version = "0.2.3"
 dependencies = [
  "log",
  "tizenforge-app",
@@ -4562,7 +4562,7 @@ dependencies = [
 
 [[package]]
 name = "tizenforge-system-core"
-version = "0.2.1"
+version = "0.2.3"
 dependencies = [
  "libc",
  "log",
@@ -4575,11 +4575,11 @@ dependencies = [
 
 [[package]]
 name = "tizenforge-system-drm"
-version = "0.2.1"
+version = "0.2.3"
 
 [[package]]
 name = "tizenforge-system-home"
-version = "0.2.1"
+version = "0.2.3"
 dependencies = [
  "log",
  "tizenforge-app",
@@ -4590,7 +4590,7 @@ dependencies = [
 
 [[package]]
 name = "tizenforge-system-install"
-version = "0.2.1"
+version = "0.2.3"
 dependencies = [
  "libc",
  "log",
@@ -4605,7 +4605,7 @@ dependencies = [
 
 [[package]]
 name = "tizenforge-system-probes"
-version = "0.2.1"
+version = "0.2.3"
 dependencies = [
  "log",
  "tizenforge-app",
@@ -4616,14 +4616,14 @@ dependencies = [
 
 [[package]]
 name = "tizenforge-system-protocol"
-version = "0.2.1"
+version = "0.2.3"
 dependencies = [
  "tizenforge-app",
 ]
 
 [[package]]
 name = "tizenforge-system-root"
-version = "0.2.1"
+version = "0.2.3"
 dependencies = [
  "libc",
  "log",
@@ -4641,7 +4641,7 @@ dependencies = [
 
 [[package]]
 name = "tizenforge-system-service"
-version = "0.2.1"
+version = "0.2.3"
 dependencies = [
  "libc",
  "log",
@@ -4658,7 +4658,7 @@ dependencies = [
 
 [[package]]
 name = "tizenforge-system-settings"
-version = "0.2.1"
+version = "0.2.3"
 dependencies = [
  "log",
  "slint",
@@ -4675,7 +4675,7 @@ dependencies = [
 
 [[package]]
 name = "tizenforge-system-startup"
-version = "0.2.1"
+version = "0.2.3"
 dependencies = [
  "log",
  "tiny-skia 0.11.4",
