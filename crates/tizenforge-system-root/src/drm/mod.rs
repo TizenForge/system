@@ -2,15 +2,18 @@
 //! this service calls them. The protocol is in `tizenforge-system-drm`.
 mod cdm;
 
+use crate::reap::PACKAGE_LABEL;
 use cdm::{Cdm, Sink};
 use std::io;
 use std::os::fd::AsRawFd;
 use std::os::unix::net::{UnixListener, UnixStream};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 use tizenforge_app::{Application, Event};
 use tizenforge_system_drm::{Packet, Writer, address, answer, code, read_frame, request, write_frame};
+use tizenforge_system_install::{Places, is_wrapper};
 
 /// Each session uses memory of the TrustZone.
 const MAX_SESSIONS: usize = 16;
@@ -25,12 +28,12 @@ pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
     let prefix = crate::system(app).strip_suffix(".system").ok_or("expected <prefix>.system")?;
     // SAFETY: a lost client must give a write error, not a signal.
     unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN) };
-    let label = format!("User::Pkg::{prefix}.");
+    let clients = Clients { prefix: format!("{prefix}."), apps: Places::tv(crate::system(app)).apps };
     loop {
         let listener = Arc::new(bind(prefix)?);
         let acceptor = {
-            let (listener, label) = (listener.clone(), label.clone());
-            std::thread::Builder::new().name("drm-accept".into()).spawn(move || accept(&listener, &label))?
+            let (listener, clients) = (listener.clone(), clients.clone());
+            std::thread::Builder::new().name("drm-accept".into()).spawn(move || accept(&listener, &clients))?
         };
         log::info!("system-drm: ready");
         if !wait_until_idle(app)? {
@@ -98,7 +101,20 @@ impl Drop for Slot {
     }
 }
 
-fn accept(listener: &UnixListener, label: &str) {
+/// The packages of TizenForge and the Android apps. An Android app has the package ID of its APK.
+#[derive(Clone)]
+struct Clients {
+    prefix: String,
+    apps: PathBuf,
+}
+
+impl Clients {
+    fn contain(&self, label: &str) -> bool {
+        label.strip_prefix(PACKAGE_LABEL).is_some_and(|id| id.starts_with(&self.prefix) || is_wrapper(&self.apps, id))
+    }
+}
+
+fn accept(listener: &UnixListener, clients: &Clients) {
     for socket in listener.incoming() {
         let socket = match socket {
             Ok(socket) => socket,
@@ -111,7 +127,7 @@ fn accept(listener: &UnixListener, label: &str) {
             }
         };
         match peer_label(&socket) {
-            Ok(peer) if peer.starts_with(label) => {}
+            Ok(peer) if clients.contain(&peer) => {}
             peer => {
                 log::warn!("system-drm: refused {peer:?}");
                 continue;
@@ -266,12 +282,29 @@ mod tests {
             let listener = Arc::new(listener.unwrap());
             let acceptor = {
                 let listener = listener.clone();
-                std::thread::spawn(move || accept(&listener, "no such label"))
+                std::thread::spawn(move || accept(&listener, &Clients { prefix: "no.such.prefix.".into(), apps: PathBuf::new() }))
             };
             assert!(UnixStream::connect_addr(&address).is_ok());
             refuse(&listener).unwrap();
             assert_eq!(UnixStream::connect_addr(&address).unwrap_err().kind(), io::ErrorKind::ConnectionRefused);
             acceptor.join().unwrap();
         }
+    }
+
+    #[test]
+    fn android_apps_and_tizenforge_packages_are_clients() {
+        let apps = std::env::temp_dir().join(format!("tf-drm-apps-{}", std::process::id()));
+        for (id, file) in [("com.example.video", "com.example.video.apk"), ("com.example.tizen", "data.bin")] {
+            let folder = apps.join(id).join("shared/res/app");
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join(file), "").unwrap();
+        }
+        let clients = Clients { prefix: "io.github.tizenforge.".into(), apps: apps.clone() };
+        assert!(clients.contain("User::Pkg::com.example.video"));
+        assert!(clients.contain("User::Pkg::io.github.tizenforge.atl"));
+        assert!(!clients.contain("User::Pkg::com.example.tizen"));
+        assert!(!clients.contain("User::Pkg::com.example.absent"));
+        assert!(!clients.contain("com.example.video"));
+        std::fs::remove_dir_all(apps).unwrap();
     }
 }

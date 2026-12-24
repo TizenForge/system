@@ -32,7 +32,7 @@ The service runs apart from the owner service. It has the user,
 the groups and the Smack label that the modules need, and no capabilities.
 
 The service listens on the abstract socket `<prefix>.system.drm`. It serves only
-packages with the same prefix, which it knows from the Smack label that the
+the Android apps and the packages with the same prefix. It knows the package from the Smack label that the
 kernel gives. One connection is one DRM session, and 16 sessions can be open. The
 end of the connection closes the session, so the sessions of a stopped app close.
 

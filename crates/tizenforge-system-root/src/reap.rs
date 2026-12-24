@@ -13,7 +13,7 @@ use tizenforge_system_install::{Places, is_wrapper};
 use tizenforge_system_protocol::decode_close;
 
 /// The Smack label of the processes of a package is this prefix and the package ID.
-const PACKAGE_LABEL: &str = "User::Pkg::";
+pub const PACKAGE_LABEL: &str = "User::Pkg::";
 /// The start of the name of the process that starts the apps.
 const LAUNCHPAD: &str = "launchpad";
 const SCAN: Duration = Duration::from_secs(10);
