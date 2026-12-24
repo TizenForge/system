@@ -188,9 +188,12 @@ Only the compositor and this service read the remote controls on the S90C, so th
 Samsung services. When the screen is off, that is, `memory/pm/state` is 3 or more, or when the launch request fails,
 the copy gets the Home key, and the TV handles it as before.
 
-The service takes the remote controls only while it is on. It is on while both of these are true:
+The service takes the remote controls only while it is on. It is on while all of these are true:
 
 - Startup is the Home app of the TV. The service reads `db/appfw/home_appid` every 2 seconds.
+- Samsung Home is not the chosen app in `startup-home`. Samsung Home reads the Home key itself. It needs the value
+  `entry_point=smarthub_key`, which the TV adds for a Home press. The TV then starts Startup, and Startup gives the
+  value to Samsung Home.
 - The file `keys-off` is not in the data folder of the owner service,
   `/opt/usr/home/owner/apps_rw/<prefix>.system/data/`.
 

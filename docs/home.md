@@ -33,7 +33,8 @@ When `HomeApp::current()` gives `<prefix>.system.startup`, the service never cha
 - `home.get` gives the app in `startup-home`, or the default Home app of the site when the file is
   missing or damaged.
 - `home.launcher` asks the user as before. Then the service writes `startup-home`. No Home worker runs.
-- `home.samsung` writes Samsung Home. Startup then opens Samsung Home.
+- `home.samsung` writes Samsung Home. Startup then opens Samsung Home, and the Home key service gives the remote
+  controls back to the TV.
 - The removal and the disable of the chosen app give the error `home`, as for the Home app of the TV.
 
 An update of System also ends Startup. On the S90C on 2026-12-22, Startup stayed the Home app of the TV, and the TV started

@@ -26,6 +26,8 @@ const SPLASH: Duration = Duration::from_secs(2);
 /// The splash goes after this time when the Home app does not cover it. The first start of the Launcher after an
 /// installation took 7 seconds on the S90C, and live TV shows behind the splash.
 const HAND_OVER: Duration = Duration::from_secs(15);
+/// The TV adds this key to a launch of the Home app with the Home key. Samsung Home opens in another way without it.
+const ENTRY_POINT: &str = "entry_point";
 /// The wait of the event loop while the boot work runs.
 const STEP: Duration = Duration::from_millis(20);
 
@@ -120,7 +122,7 @@ fn main(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
         let busy = boot.is_some() || covered.is_some();
         for event in app.wait(if busy { STEP } else { Duration::from_secs(60) })? {
             match event {
-                Event::AppControl(_) => {
+                Event::AppControl(request) => {
                     // The next press tries the chosen app again.
                     let home = if std::mem::take(&mut safe) {
                         HomeApp::SAMSUNG.to_string()
@@ -135,7 +137,7 @@ fn main(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
                             *pending = Some(home);
                         }
                         None => {
-                            launches.start(&home, true);
+                            launches.open_home(&home, request.extra_data.get(ENTRY_POINT));
                             restart(&mut launches, &package);
                             restart(&mut launches, &keys);
                         }
@@ -166,7 +168,7 @@ fn main(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
             && (splash.is_none() || visible || shown.elapsed() >= SPLASH)
             && let Some((_, Some(home))) = boot.take()
         {
-            launches.start(&home, true);
+            launches.open_home(&home, None);
             covered = splash.as_ref().is_some_and(|splash| !splash.removed()).then(Instant::now);
             let _ = std::fs::remove_file(&unfinished);
         }
@@ -195,15 +197,26 @@ struct Launches<'a> {
 }
 
 impl Launches<'_> {
-    fn start(&mut self, id: &str, home: bool) {
-        let request = if home {
-            let mut control = AppControl::new(id);
-            // AMD then shows no launch screen with a spinner until the app shows a window.
-            control.extra_data.add("__NO_LOADING_LAUNCH", "enable");
-            control.send_launch_request_async(self.app)
-        } else {
-            shared::start_service(self.app, id)
-        };
+    fn start_service(&mut self, id: &str) {
+        let request = shared::start_service(self.app, id);
+        self.requested(id, false, request);
+    }
+
+    /// `entry` is the entry point of the request that Startup got.
+    fn open_home(&mut self, id: &str, entry: Option<&str>) {
+        let mut control = AppControl::new(id);
+        // AMD then shows no launch screen with a spinner until the app shows a window.
+        control.extra_data.add("__NO_LOADING_LAUNCH", "enable");
+        if id == HomeApp::SAMSUNG
+            && let Some(entry) = entry
+        {
+            control.extra_data.add(ENTRY_POINT, entry);
+        }
+        let request = control.send_launch_request_async(self.app);
+        self.requested(id, true, request);
+    }
+
+    fn requested(&mut self, id: &str, home: bool, request: tizenforge_app::Result<LaunchId>) {
         match request {
             Ok(request) => {
                 log::info!("startup: requested {id} at {:.1} s", uptime());
@@ -234,7 +247,7 @@ impl Launches<'_> {
         let waits = self.pending.values().any(|(other, _)| other == id);
         let passed = self.passed.get(id).is_some_and(|at| at.elapsed() < RECENT_LAUNCH);
         if home && id != HomeApp::SAMSUNG && !waits && !passed {
-            self.start(HomeApp::SAMSUNG, true);
+            self.open_home(HomeApp::SAMSUNG, None);
         }
     }
 }
@@ -247,7 +260,7 @@ fn restart(launches: &mut Launches, id: &str) {
         && ApplicationManager::installed_application(id).is_ok_and(|app| app.is_some())
     {
         log::warn!("startup: {id} does not run, so this app starts it");
-        launches.start(id, false);
+        launches.start_service(id);
     }
 }
 
@@ -258,7 +271,7 @@ fn start_services(launches: &mut Launches, off: &BTreeSet<String>) {
         Vec::new()
     });
     let wanted = |app: &ApplicationInfo| shared::starts_at_boot(app) && !app.is_preload && !off.contains(&app.application_id);
-    apps.into_iter().filter(wanted).for_each(|app| launches.start(&app.application_id, false));
+    apps.into_iter().filter(wanted).for_each(|app| launches.start_service(&app.application_id));
 }
 
 #[cfg(test)]

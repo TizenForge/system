@@ -5,6 +5,8 @@
 //! The service takes each remote control with `EVIOCGRAB` and gives the compositor a uinput copy of it. The copy
 //! sends all keys except Home.
 //!
+//! While Samsung Home is the chosen Home app, the service gives the remote controls back and the TV handles Home.
+//!
 //! A Home key that the user holds for [`HOLD`] opens Samsung Home and ends the chosen Home app. AMD accepts a launch
 //! of an app that hangs, so this is the way out of a Home app that does not answer.
 use std::collections::{HashMap, HashSet};
@@ -62,7 +64,9 @@ pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
     // The query of AMD writes two log lines, so the check every 2 s reads the setting that AMD reads.
     let is_home = || Vconf::get::<String>(HOME_APP).ok().flatten().is_some_and(|id| id == startup_id);
     let off = dir.join(OFF);
-    let wanted = || is_home() && !off.exists();
+    // Samsung Home reads the Home key itself, so the TV must send the key to it.
+    let samsung = || tizenforge_system_boot::home(&dir).is_some_and(|home| home == HomeApp::SAMSUNG);
+    let wanted = || is_home() && !off.exists() && !samsung();
     let active = Arc::new(AtomicBool::new(wanted()));
     let stop = Arc::new(AtomicBool::new(false));
     let (requests, received) = channel();
