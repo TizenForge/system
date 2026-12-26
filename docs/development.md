@@ -27,7 +27,7 @@ use the public client and the DRM crate.
 
 | Directory | Purpose |
 | --- | --- |
-| `crates/tizenforge-system-service` | Owner service, redirect service and the installer without root |
+| `crates/tizenforge-system-service` | Owner service and the installer without root |
 | `crates/tizenforge-system-home` | The Home settings of the TV, with a check and an undo |
 | `crates/tizenforge-system-root` | The workers with more rights: Home, installer, services, clock, Home key, USB, reaper and DRM service |
 | `crates/tizenforge-system-core` | What the owner service and the workers share: IDs, requests and files. It needs no root |
@@ -51,7 +51,7 @@ Use `-p tizenforge-system-probes` to build the probe library separately.
   the Home app of the TV, it saves a new choice for Startup, see
   [Startup](home.md#startup).
 - The owner service changes Home through `<prefix>.system.root.home` when the root helpers are installed, or
-  through the redirect service when the TV has no root, see [Home change](home.md#home-change). The owner
+  refuses the change when the TV has no root, see [Home change](home.md#home-change). The owner
   service uses the `appmanager.launch` privilege to request an AppControl reply.
   The root worker checks the caller ID supplied by Tizen. Only the
   owner service of System can request a change. The service names the new
@@ -108,7 +108,7 @@ of that package changes no Home setting, and it simulates each change, also when
 The runner requires unused package IDs and removes the three temporary
 packages on exit. None requests autostart or restart. The probes check the
 test service's `simulated` version before sending Home commands. The service
-of the test needs no root and no redirect.
+of the test needs no root.
 
 - `org.tfprobe.checks` checks status, `time.get`, `options.get` and `services.get`, and queries the real Home snapshot.
   Its request to switch Home must select itself.

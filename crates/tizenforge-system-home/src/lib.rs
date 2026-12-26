@@ -2,8 +2,7 @@
 //!
 //! The change has two parts. The boot keys select the Home app at the next boot. The owner user can write them,
 //! so [`Scope::BootKeys`] needs no root and no SDK user. The operation default selects the Home key target, and
-//! only root can write it, so [`Scope::Full`] needs root. A setup without root uses `BootKeys` before the first
-//! reboot and sets the operation default later with root, see the client docs.
+//! only root can write it, so [`Scope::Full`] needs root. Without root, `BootKeys` only gives the boot back to Samsung Home.
 pub mod worker;
 
 use tizenforge_packages::{ApplicationManager, HomeApp};
@@ -12,6 +11,13 @@ use tizenforge_system::Vconf;
 const HOME: &str = "db/appfw/home_appid";
 const AUTO: &str = "db/menu/smart_hub/ontvsetting/auto_start";
 const COLD: &str = "db/appfw/is_root_cold_boot";
+/// With 0, the TV opens live TV at its start, so [`HomeApp::set_boot_keys`] writes 1 for each app.
+const AUTO_ON: i32 = 1;
+
+/// The value that [`HomeApp::set_boot_keys`] writes. Samsung Home needs the early start.
+fn cold_boot(target: &str) -> i32 {
+    if target == HomeApp::SAMSUNG { 1 } else { 2 }
+}
 
 /// How much of the Home change a writer can make.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,8 +40,7 @@ impl State {
     /// True when the boot keys already select `target`. The operation default is not part of this check, because
     /// the owner cannot change it, so a boot-key writer must not block on it.
     fn boot_matches(&self, target: &str) -> bool {
-        let custom = target != HomeApp::SAMSUNG;
-        self.home == target && self.auto == i32::from(custom) && (!custom || self.cold == 2)
+        self.home == target && self.auto == AUTO_ON && self.cold == cold_boot(target)
     }
 
     /// True when the boot keys and the operation default all select `target`.
@@ -161,7 +166,7 @@ pub mod simulation {
     use super::*;
     use std::cell::{Cell, RefCell};
     pub fn state(name: &str) -> State {
-        State { operation: name.into(), home: name.into(), auto: i32::from(name != HomeApp::SAMSUNG), cold: 2 }
+        State { operation: name.into(), home: name.into(), auto: AUTO_ON, cold: cold_boot(name) }
     }
 
     #[derive(Default)]
@@ -188,7 +193,7 @@ pub mod simulation {
             self.writes.set(self.writes.get() + 1);
             let mut next = state(target);
             if self.partial {
-                next.cold = 1;
+                next.cold = 0;
             }
             if self.boot_only {
                 // The owner cannot change the operation default, so it keeps the old one.
@@ -242,6 +247,16 @@ mod tests {
         assert_eq!(now.cold, 2);
         assert_eq!(now.operation, HomeApp::SAMSUNG, "the owner cannot change the operation default");
         assert_eq!(fake.writes.get(), 1);
+    }
+
+    /// The platform crate writes these values for Samsung Home. Another expectation makes each return to it fail.
+    #[test]
+    fn a_return_to_samsung_home_accepts_the_written_boot_keys() {
+        let fake = Fake { boot_only: true, ..Fake::samsung() };
+        fake.set(LAUNCHER).unwrap();
+        assert_eq!(change(&fake, HomeApp::SAMSUNG), Ok(()));
+        let now = fake.current.borrow().clone().unwrap();
+        assert_eq!((now.home.as_str(), now.auto, now.cold), (HomeApp::SAMSUNG, 1, 1));
     }
 
     /// A boot-key writer does not rewrite when the boot keys already select the target, even though the operation

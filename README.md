@@ -41,7 +41,7 @@ This makes Samsung Home the Home app again. Packages you already had stay instal
 The optional package TizenForge System (Root) has the parts that need root. `tizenforge setup` installs it when the TV has root.
 Install both packages with the same version. Without this package, System has these limits:
 
-- A change of the Home app of the TV uses the redirect service, see [Home change](docs/home.md#home-change).
+- The Home app stays Samsung Home, because only root can change it, see [Home change](docs/home.md#home-change).
 - An installation or a removal of an app uses SDB, see [Install without root](docs/android-apps.md#install-without-root).
 - Startup corrects the time, but nothing sets the hardware clock.
 - A service that you turn off runs until the next start of the TV. A service that the root helpers turned off stays off.

@@ -45,7 +45,7 @@ mod tests {
         let act = |data| {
             let remote = RemotePort::new("org.test.app", REPLIES, false);
             let message = Message { port_name: PORT.into(), remote, data };
-            dispatch(&message, Default::default(), dir, &Startup::new("io.github.tizenforge.system", dir)).unwrap()
+            dispatch(&message, Default::default(), dir, &Startup::new("io.github.tizenforge.system", dir), || true).unwrap()
         };
         let now = Response::Options(vec![(SystemOption::HomeKey, true)]);
         for data in [encode_request(7, Request::Options), encode_set_option(7, SystemOption::HomeKey, true)] {

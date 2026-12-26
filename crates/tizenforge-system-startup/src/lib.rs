@@ -95,6 +95,11 @@ fn boot_work_allowed(unfinished: &Path, uptime: f64) -> bool {
     true
 }
 
+/// Without root, Startup can be the app of the boot while the Home key still opens Samsung Home. Both then open Samsung Home.
+fn home_to_open(home_key: Option<String>, chosen: String) -> String {
+    home_key.filter(|home| home == HomeApp::SAMSUNG).unwrap_or(chosen)
+}
+
 fn main(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
     let dir = app.directory_info().data;
     let package = app.package_id().to_string();
@@ -133,7 +138,7 @@ fn main(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
                     let home = if std::mem::take(&mut safe) {
                         HomeApp::SAMSUNG.to_string()
                     } else {
-                        shared::home(&dir).unwrap_or_else(|| default.clone())
+                        home_to_open(HomeApp::current().ok(), shared::home(&dir).unwrap_or_else(|| default.clone()))
                     };
                     match &mut boot {
                         Some((_, pending)) => {
@@ -304,6 +309,14 @@ fn start_services(launches: &mut Launches, off: &BTreeSet<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn samsung_home_opens_while_it_has_the_home_key() {
+        let open = |key: Option<&str>| home_to_open(key.map(Into::into), "org.example.launcher".into());
+        assert_eq!(open(Some(HomeApp::SAMSUNG)), HomeApp::SAMSUNG);
+        assert_eq!(open(Some("org.example.system.startup")), "org.example.launcher");
+        assert_eq!(open(None), "org.example.launcher");
+    }
 
     #[test]
     fn the_reconcile_wait_skips_without_the_expected_marker_and_finishes_on_done() {

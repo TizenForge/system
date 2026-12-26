@@ -42,8 +42,8 @@ first frame or auto-submit a pending change on reconnect.
 | --- | --- | --- | --- |
 | `Status` (`status`) | Each app | `status`: version, uptime, caller's Home write permission and the fallback notice | None |
 | `Home` (`home.get`) | Each app | `home`: current Home app ID | `unavailable` |
-| `UseLauncher` (`home.launcher`) | Each app with a window, after the answer of the user | `home`: verified ID of the new Home app, which is the caller | `invalid`, `busy`, `cancelled`, `unavailable`, `timeout`, `update_failed`, `rollback_failed` |
-| `UseSamsung` (`home.samsung`) | Each app | `home`: verified Samsung Home ID | `busy`, `unavailable`, `timeout`, `update_failed`, `rollback_failed` |
+| `UseLauncher` (`home.launcher`) | Each app with a window, after the answer of the user | `home`: verified ID of the new Home app, which is the caller | `invalid`, `busy`, `cancelled`, `no-root`, `unavailable`, `timeout`, `update_failed`, `rollback_failed` |
+| `UseSamsung` (`home.samsung`) | Each app | `home`: verified Samsung Home ID | `busy`, `no-root`, `unavailable`, `timeout`, `update_failed`, `rollback_failed` |
 | `UseApp` (`home.app`, `set_home_app`) | Launcher, after the answer of the user, and the TizenForge app | `home`: ID of the new Home app, which is the app in `app` | `denied`, and the errors of `UseLauncher` |
 | `Time` (`time.get`, `time_servers`) | Each app | `time`: NTP servers and the result of the last synchronization | None |
 | `SetTime` (`time.set`, `set_time_servers`) | TizenForge app | `time`: the new NTP servers | `denied`, `invalid`, `unavailable` |
@@ -63,7 +63,7 @@ A failed job has the phase `failed` and its code in the field `error` of the sta
 
 ## Make your app the Home screen
 
-Each installed app with a window can become the Home app. It needs no entry in a list, and its
+On a TV with root, each installed app with a window can become the Home app. It needs no entry in a list, and its
 certificate does not matter. `UseLauncher` makes the caller the Home app, so the previous Home app is
 not the Home app after that. Only the launcher of the site,
 `<prefix>.launcher`, and the TizenForge app can name another app, with `UseApp`. A service or a widget gets `invalid`.

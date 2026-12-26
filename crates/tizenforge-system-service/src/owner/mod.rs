@@ -3,7 +3,6 @@ mod boot;
 mod change;
 mod home;
 mod question;
-mod redirect;
 mod request;
 
 use crate::ask::Asking;
@@ -21,7 +20,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 use tizenforge_app::messages::{Message, MessagePort, RemotePort};
 use tizenforge_app::{AppControlReplyResult, AppControlResult, Application, Bundle, Event};
-use tizenforge_packages::{ApplicationManager, HomeApp, PackageEventState, PackageManager, PackagesEvent};
+use tizenforge_packages::{ApplicationManager, PackageEventState, PackageManager, PackagesEvent};
 use tizenforge_system_core::startup::Startup;
 use tizenforge_system_core::{clock, uptime, usb};
 use tizenforge_system_install::{Places, is_wrapper};
@@ -45,13 +44,10 @@ pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
     let usb = usb::readable(Path::new(usb::SYS));
     log::info!("system: watches {usb} USB interfaces");
     let startup = Startup::new(app.package_id(), &dir);
-    let redirect = startup.redirect().filter(|_| HomeApp::current().is_ok_and(|home| home == HomeApp::SAMSUNG));
     let mut owner = Owner {
         app,
         port,
         startup,
-        redirect,
-        front: None,
         leaving: None,
         jobs: jobs::Jobs::new(&dir, uptime() >= BOOT_WINDOW),
         dir,
@@ -75,6 +71,10 @@ pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
     // The service must also work when the TV refuses the watch.
     let _apps = ApplicationManager::watch(app).inspect_err(|e| log::warn!("system: no watch of the Home app: {e}"));
     let _packages = PackageManager::watch(app).inspect_err(|e| log::warn!("system: no watch of the packages: {e}"));
+    // The smoke package must not change the start of the TV.
+    if option_env!("TF_SYSTEM_CHECK").is_none() {
+        owner.drop_old_redirect();
+    }
     owner.check_start();
     owner.check_services();
     while !app.stopped() {
@@ -91,7 +91,6 @@ pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
         }
         owner.check_home();
         owner.check_boot();
-        owner.check_redirect();
         owner.switch_services();
         owner.find_ended_services();
         owner.restart_services();
@@ -106,7 +105,7 @@ pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
                     if owner.install(&message) {
                         continue;
                     }
-                    let action = dispatch(&message, started.elapsed(), &owner.dir, &owner.startup);
+                    let action = dispatch(&message, started.elapsed(), &owner.dir, &owner.startup, || owner.can_change_home());
                     if let Some(action) = action {
                         owner.act(action, message.remote);
                     }
@@ -167,10 +166,6 @@ struct Owner<'a> {
     app: &'a Application,
     port: MessagePort,
     startup: Startup,
-    /// The app that the redirect service opens in place of Samsung Home, without root.
-    redirect: Option<String>,
-    /// The app in front at the last poll of the redirect service.
-    front: Option<String>,
     /// The Home app at the start of a change to Samsung Home.
     leaving: Option<String>,
     dir: std::path::PathBuf,
@@ -209,12 +204,16 @@ impl Owner<'_> {
         // The root worker reports through a file, and a wait for the user starts there.
         let idle = if self.installation.is_some() || installer::requested(&self.dir) { POLL } else { IDLE };
         let boot = self.boot.map(|(at, _)| at);
-        let wait = [fallback, self.watch.due(), boot, self.keeper.due(), self.switch.due, Some(self.services_at), Some(self.jobs.due())]
+        [fallback, self.watch.due(), boot, self.keeper.due(), self.switch.due, Some(self.services_at), Some(self.jobs.due())]
             .into_iter()
             .flatten()
             .map(|at| at.saturating_duration_since(now))
-            .fold(idle, Duration::min);
-        if self.redirect.is_some() { wait.min(redirect::POLL) } else { wait }
+            .fold(idle, Duration::min)
+    }
+
+    /// The TV lets only root change its Home app. Startup reads its choice from a file of this service.
+    fn can_change_home(&self) -> bool {
+        option_env!("TF_SYSTEM_CHECK").is_some() || installer::expects_root(self.app) || self.startup.is_home()
     }
 
     /// Without the root helpers, the work stays undone.
@@ -246,7 +245,7 @@ impl Owner<'_> {
     fn act(&mut self, action: Action, remote: RemotePort) {
         match action {
             Action::Reply(data) => self.send(&remote, data),
-            Action::Worker(id, op, target) => self.start(Change { id, home: op, target, fallback: false, redirected: false }, Some(remote)),
+            Action::Worker(id, op, target) => self.start(Change { id, home: op, target, fallback: false }, Some(remote)),
             Action::Ask(id, question) => self.ask(id, question, remote),
             Action::SetTime(id, servers) => self.set_time(id, &servers, &remote),
             Action::Close(id, target, pid) => self.close(id, &target, pid, &remote),

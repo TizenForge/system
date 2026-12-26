@@ -49,20 +49,22 @@ start, or after 900 seconds without a worker, starts the root session through th
 session does not use `sdbd`. On the S90C, an earlier version of this worker ran as the SDK user. There a cold write took 3.2 to
 3.9 seconds, and a write through a running session took about 0.9 seconds.
 
-Without root, the owner service does not change the default Home app of the TV. It writes the selected app to
-`redirect-home` in its data folder. Every 30 ms the service reads `memory/appfw/current_fullscreen_appid`.
-When Samsung Home comes to the front, the TV default is Samsung Home, the screen is on, and the selected app
-is installed, the service opens the selected app with AppControl. Samsung Home stays in front for about 0.2
-to 0.4 seconds after each Home press. The service cannot tell a Home press from another return to Samsung
-Home, so it also opens the selected app after such a return. `home.samsung` removes `redirect-home` and
-returns to Samsung Home.
+Without root, the TV keeps Samsung Home, and an app cannot become the Home app. A request for another app gets the
+error `no-root`, and `can_change_home` in the status reply is `false`. The exception is a TV that already has Startup as its Home app,
+because Startup reads its choice from a file of the owner service. `home.samsung` always works on a TV that has Samsung Home on the Home
+key: it gives the boot back to Samsung Home, unless Startup is the app of the boot. Startup stays there and
+opens Samsung Home after the logo. When the Home key opens another app, only root can change that, and the
+request gives `no-root` after the change of the boot.
+
+System 0.2 opened the selected app each time Samsung Home came to the front, when the TV had no root. At its start, the
+service removes the file `redirect-home` of that version. It also gives the boot back to Samsung Home when the boot
+still selects the app in that file.
 
 The owner keeps processing messages while a write is pending. Concurrent writes
 receive `busy`. The owner checks the root worker every 100 ms. It replies to the
 client when the worker has exited, because Tizen can reject a new launch while
 the previous instance tears down. When the root worker exits without a
-reply, or it reports `update_failed`, the redirect takes over. The client gets
-`unavailable` when the redirect cannot save its file. With no worker exit after 15 seconds the service reports
+reply, the client gets `unavailable`, or `no-root` when the worker got no root access. With no worker exit after 15 seconds the service reports
 `timeout`, or the worker reply if it has one. The service cannot cancel a worker
 that runs. Allow 35 seconds for writes without a question in the UI and refresh Home after an error.
 

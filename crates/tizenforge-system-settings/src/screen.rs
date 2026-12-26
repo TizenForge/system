@@ -279,7 +279,10 @@ impl Screen {
     }
 
     pub fn home_failed(&mut self, code: &str) {
-        self.problem = format!("TizenForge System did not change the Home app ({code}).");
+        self.problem = match code {
+            "no-root" => "Only root can change the Home app.".into(),
+            _ => format!("TizenForge System did not change the Home app ({code})."),
+        };
         self.show();
     }
 

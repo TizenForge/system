@@ -17,6 +17,9 @@ At the first start after power on, Startup does these steps:
 
 The chosen Home app is in the file `startup-home` in the data folder of the package. The owner service writes it after the user chose an app, and Startup reads it at each Home press. Apps of other packages cannot read or write this folder. The default is `<prefix>.launcher`, and the `home` argument of the package names another default.
 
+A setup with root makes Startup the app of the boot before it can change the Home key. While the Home key still opens Samsung Home, Startup
+also opens Samsung Home, and not the chosen app. It shows the logo and starts the services as usual.
+
 If AMD refuses the launch of the chosen app, Startup opens Samsung Home. AMD can refuse one launch of many fast launches of the same app, for example when the user presses Home again and again. So a refusal opens Samsung Home only when no other launch of that app waits for its result, and no launch of that app passed in the last 10 seconds.
 
 ## The Home key service

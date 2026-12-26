@@ -54,24 +54,24 @@ pub(super) fn target_of(op: Request, caller: &RemotePort) -> String {
     }
 }
 
-pub(super) fn status(uptime: Duration, dir: &Path, startup: &Startup) -> Response {
+pub(super) fn status(uptime: Duration, dir: &Path, startup: &Startup, can_change_home: bool) -> Response {
     Response::Status {
         version: if option_env!("TF_SYSTEM_CHECK").is_some() { "simulated".into() } else { env!("CARGO_PKG_VERSION").into() },
         uptime_seconds: uptime.as_secs(),
-        can_change_home: true,
+        can_change_home,
         // tizenforge can also change Home, and it does not clear the notice.
         home_fallback: watch::fell_back(dir) && startup.current().is_ok_and(|home| home == HomeApp::SAMSUNG),
     }
 }
 
-pub fn dispatch(message: &Message, uptime: Duration, dir: &Path, startup: &Startup) -> Option<Action> {
+pub fn dispatch(message: &Message, uptime: Duration, dir: &Path, startup: &Startup, can_change_home: impl Fn() -> bool) -> Option<Action> {
     let caller = &message.remote;
     if !is_client(message) {
         return None;
     }
     let (id, request) = decode_request(&message.data)?;
     let response = match request {
-        Some(Request::Status) => status(uptime, dir, startup),
+        Some(Request::Status) => status(uptime, dir, startup, can_change_home()),
         // The smoke package exercises the entire worker path without changing Home.
         Some(Request::Home) if option_env!("TF_SYSTEM_CHECK").is_some() => {
             return Some(Action::Worker(id, Request::Home, String::new()));
@@ -89,6 +89,9 @@ pub fn dispatch(message: &Message, uptime: Duration, dir: &Path, startup: &Start
             }
             // Samsung Home is always a safe way back, and the present Home app changes nothing.
             let same = startup.current().is_ok_and(|home| home == target);
+            if op == Request::UseLauncher && !same && !can_change_home() {
+                return Some(Action::Reply(error(id, "no-root")));
+            }
             if op == Request::UseLauncher && !same {
                 return Some(Action::Ask(id, Question::Home(target)));
             }
@@ -100,6 +103,7 @@ pub fn dispatch(message: &Message, uptime: Duration, dir: &Path, startup: &Start
         Some(Request::UseApp) => match decode_use_app(&message.data) {
             Some(HomeApp::SAMSUNG) => return Some(Action::Worker(id, Request::UseSamsung, String::new())),
             Some(target) if startup.current().is_ok_and(|home| home == target) => Response::Home { application_id: target.into() },
+            Some(target) if target != startup.id && can_be_home(target) && !can_change_home() => Response::Error("no-root".into()),
             Some(target) if target != startup.id && can_be_home(target) && caller.application_id == startup.settings => {
                 return Some(Action::Worker(id, Request::UseLauncher, target.into()));
             }
@@ -169,9 +173,13 @@ mod tests {
     fn the_removed_operations_are_unsupported() {
         let dir = folder("removed");
         for op in ["state.get", "state.set", "state.list", "backup.list", "backup.restore"] {
-            let Some(Action::Reply(reply)) =
-                dispatch(&request(op, &[("key", "home")], HOME), Duration::ZERO, &dir, &Startup::new("io.github.tizenforge.system", &dir))
-            else {
+            let Some(Action::Reply(reply)) = dispatch(
+                &request(op, &[("key", "home")], HOME),
+                Duration::ZERO,
+                &dir,
+                &Startup::new("io.github.tizenforge.system", &dir),
+                || true,
+            ) else {
                 panic!("{op} gives a reply");
             };
             assert_eq!(reply.get("error"), Some("unsupported"));
@@ -197,7 +205,7 @@ mod tests {
         let dir = folder("home-right");
         let ask = |op, extra: &[(&str, &str)], caller| {
             let message = request(op, extra, caller);
-            dispatch(&message, Duration::ZERO, &dir, &Startup::new("io.github.tizenforge.system", &dir))
+            dispatch(&message, Duration::ZERO, &dir, &Startup::new("io.github.tizenforge.system", &dir), || true)
         };
         for caller in [LAUNCHER, HOME] {
             // A client cannot name the target.
@@ -214,11 +222,36 @@ mod tests {
     }
 
     #[test]
+    fn without_root_only_samsung_home_can_be_selected() {
+        let dir = folder("home-no-root");
+        let ask = |op, extra: &[(&str, &str)], caller| {
+            let startup = Startup::new("io.github.tizenforge.system", &dir);
+            dispatch(&request(op, extra, caller), Duration::ZERO, &dir, &startup, || false)
+        };
+        for (op, extra, caller) in [
+            ("home.launcher", &[][..], LAUNCHER),
+            ("home.app", &[("app", HOME)][..], LAUNCHER),
+            ("home.app", &[("app", HOME)][..], "io.github.tizenforge.system.settings"),
+        ] {
+            let Some(Action::Reply(reply)) = ask(op, extra, caller) else {
+                panic!("{op} from {caller} gives a reply");
+            };
+            assert_eq!(reply.get("error"), Some("no-root"));
+        }
+        assert!(matches!(ask("home.samsung", &[], LAUNCHER), Some(Action::Worker(5, Request::UseSamsung, _))));
+        let Some(Action::Reply(reply)) = ask("status", &[], LAUNCHER) else {
+            panic!("status gives a reply");
+        };
+        assert_eq!(reply.get("can_change_home"), Some("false"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
     fn only_the_launcher_and_the_own_app_can_name_the_home_app() {
         let dir = folder("home-app");
         let ask = |app: &str, caller| {
             let startup = Startup::new("io.github.tizenforge.system", &dir);
-            dispatch(&request("home.app", &[("app", app)], caller), Duration::ZERO, &dir, &startup)
+            dispatch(&request("home.app", &[("app", app)], caller), Duration::ZERO, &dir, &startup, || true)
         };
         let code = |action| match action {
             Some(Action::Reply(reply)) => reply.get("error").map(String::from),
@@ -243,7 +276,7 @@ mod tests {
         let dir = folder("time");
         let ask = |extra: &[(&str, &str)], caller| {
             let op = if extra.is_empty() { "time.get" } else { "time.set" };
-            dispatch(&request(op, extra, caller), Duration::ZERO, &dir, &Startup::new("io.github.tizenforge.system", &dir))
+            dispatch(&request(op, extra, caller), Duration::ZERO, &dir, &Startup::new("io.github.tizenforge.system", &dir), || true)
         };
         const SETTINGS: &str = "io.github.tizenforge.system.settings";
         let code = |action| match action {

@@ -25,8 +25,6 @@ pub(super) struct Change {
     pub(super) target: String,
     /// No client waits. Samsung Home replaces a Home app that crashes.
     pub(super) fallback: bool,
-    /// The change uses the redirect without root, so its end keeps the redirect.
-    pub(super) redirected: bool,
 }
 
 pub(super) struct Pending {
@@ -76,7 +74,7 @@ impl Owner<'_> {
             };
             return self.finish((change, remote), result);
         }
-        // The smoke package only simulates the change, so it must not write the redirect.
+        // The smoke package only simulates the change.
         if option_env!("TF_SYSTEM_CHECK").is_some() {
             let result = match change.home {
                 Request::Home => {
@@ -89,41 +87,49 @@ impl Owner<'_> {
             return self.finish((change, remote), result);
         }
         if !installer::expects_root(self.app) {
-            return self.redirect((change, remote));
+            return self.start_without_root((change, remote));
         }
         let worker = root_id(self.app.package_id(), HOME);
         self.run_worker(worker, (change, remote));
     }
 
-    /// Changes the Home app without root. It writes the boot keys, so the TV boots to the chosen app. It also sets
-    /// the redirect, so the Home key opens the chosen app until root sets the operation default. The owner cannot
-    /// write the operation default, so the boot keys are the whole boot change.
-    fn redirect(&mut self, (mut change, remote): (Change, Option<RemotePort>)) {
-        let target = match change.home {
-            Request::UseSamsung => None,
-            Request::UseLauncher => Some(change.target.as_str()),
-            _ => return self.finish((change, remote), Err("unavailable".into())),
-        };
-        // Write the boot keys first. Without them the TV boots to the old app, and the redirect cannot fix that.
-        // The owner can write these keys, so this needs no root. BootKeys reads, writes and rolls back.
-        if let Err(code) = tizenforge_system_home::change(&tizenforge_system_home::BootKeys, target.unwrap_or(HomeApp::SAMSUNG)) {
-            log::warn!("system: cannot write the Home boot keys: {code}");
-            return self.finish((change, remote), Err(code.into()));
+    /// Without root, only a return to Samsung Home works. The owner can give the boot back, but not the Home key.
+    fn start_without_root(&mut self, (change, remote): (Change, Option<RemotePort>)) {
+        if change.home != Request::UseSamsung {
+            return self.finish((change, remote), Err("no-root".into()));
         }
-        let result = match self.startup.set_redirect(target) {
-            Ok(()) => {
-                change.redirected = true;
-                self.redirect = target.map(str::to_string);
-                self.front = None;
-                log::info!("system: boot opens {0}, and the redirect opens {0} on the Home key", target.unwrap_or(HomeApp::SAMSUNG));
-                Ok(Response::Home { application_id: target.unwrap_or(HomeApp::SAMSUNG).into() })
+        // Startup opens Samsung Home itself while Samsung Home has the Home key, and it starts the services early.
+        let boot = if HomeApp::boots_to(&self.startup.id).unwrap_or(false) {
+            Ok(())
+        } else {
+            tizenforge_system_home::change(&tizenforge_system_home::BootKeys, HomeApp::SAMSUNG)
+        };
+        let result = match boot {
+            // The fallback opens Samsung Home in place of a Home app that crashes, also when the Home key stays.
+            Ok(()) if change.fallback || HomeApp::current().is_ok_and(|home| home == HomeApp::SAMSUNG) => {
+                Ok(Response::Home { application_id: HomeApp::SAMSUNG.into() })
             }
-            Err(e) => {
-                log::warn!("system: cannot save the Home redirect: {e}");
-                Err("unavailable".into())
-            }
+            Ok(()) => Err("no-root".into()),
+            Err(code) => Err(code.into()),
         };
         self.finish((change, remote), result);
+    }
+
+    /// System 0.2 opened the selected app after each start of Samsung Home when the TV had no root. This gives the TV
+    /// back to Samsung Home. The file stays after a failure, so the next start of the service tries again.
+    pub(super) fn drop_old_redirect(&self) {
+        let Some(target) = self.startup.old_redirect() else {
+            return;
+        };
+        // The user can select the same app with root later, and then the boot keys must stay.
+        let left = HomeApp::current().is_ok_and(|home| home == HomeApp::SAMSUNG) && HomeApp::boots_to(&target).unwrap_or(false);
+        if left && let Err(code) = tizenforge_system_home::change(&tizenforge_system_home::BootKeys, HomeApp::SAMSUNG) {
+            return log::warn!("system: cannot give the boot back to Samsung Home: {code}");
+        }
+        match self.startup.remove_old_redirect() {
+            Ok(()) => log::info!("system: removed the old Home redirect to {target}"),
+            Err(e) => log::warn!("system: cannot remove the old Home redirect: {e}"),
+        }
     }
 
     fn run_worker(&mut self, worker: String, (change, remote): (Change, Option<RemotePort>)) {
@@ -188,22 +194,15 @@ impl Owner<'_> {
             log::warn!("system: {:?} worker gave no reply: {code}", p.launch);
             return self.worker_failed(p, code);
         };
-        // The root worker undid its change, so the redirect can open the selected app instead.
-        let package = self.app.package_id();
-        if p.worker == root_id(package, HOME) && result.as_ref().is_err_and(|code| code == "update_failed") {
-            log::warn!("system: the root worker cannot change Home, so the redirect takes over");
-            return self.redirect(p.change);
-        }
         self.finish(p.change, result);
     }
 
-    /// A worker gave no answer. Without root access, the redirect selects the Home app. After a timeout, the first
-    /// worker can still run.
+    /// A worker gave no answer. After a timeout, it can still run.
     pub(super) fn worker_failed(&mut self, p: Pending, code: &str) {
         let package = self.app.package_id();
         if code != "timeout" && p.worker == root_id(package, HOME) && installer::lost_root() {
-            log::info!("system: the root worker got no root access, so the redirect takes over");
-            return self.redirect(p.change);
+            log::info!("system: the root worker got no root access");
+            return self.start_without_root(p.change);
         }
         self.finish(p.change, Err(code.into()));
     }
@@ -220,14 +219,6 @@ impl Owner<'_> {
             watch::set_plain(&self.dir, plain.then_some(change.target.as_str()));
         }
         if result.is_ok() && change.home != Request::Home {
-            // A change through the root worker replaces an old redirect.
-            if !change.redirected && self.startup.redirect().is_some() {
-                if let Err(e) = self.startup.set_redirect(None) {
-                    log::warn!("system: cannot clear the Home redirect: {e}");
-                }
-                self.redirect = None;
-                self.front = None;
-            }
             let fell_back = change.fallback;
             watch::set_fell_back(&self.dir, fell_back);
             self.watch.reset();
