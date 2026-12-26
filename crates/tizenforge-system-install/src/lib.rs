@@ -12,7 +12,9 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 use tizenforge_apk_wrapper::{
     App, Device, INSTALLED_FILE, Icon, Installed, Keys, Limits, Options, PACKAGE_METADATA, Refusal, RsaKey, Runtime, build, decide,
     package_id,
@@ -28,6 +30,44 @@ const ICON_PIXELS: u32 = 1024;
 const CHUNK: usize = 1 << 20;
 /// The TV needs space for its own files during an installation.
 const RESERVE: u64 = 64 << 20;
+/// The socket of the root service that reconciles the read-only code mounts.
+pub const RECONCILE_SOCKET: &str = "/run/tizenforge-root-reconcile.sock";
+/// The environment variable that overrides the reconcile socket path.
+pub const RECONCILE_SOCKET_ENV: &str = "TIZENFORGE_RECONCILE_SOCKET";
+const RECONCILE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Asks the root service to reconcile the read-only code mounts after a package change.
+/// A missing socket means that the TV has no root service, so the caller continues.
+pub fn reconcile_code_mounts() {
+    send_reconcile_request("RUN");
+}
+
+/// Asks the root service to remove the read-only code mounts of one package before an update or removal.
+pub fn unmount_code_mounts(package_id: &str) {
+    send_reconcile_request(&format!("UNMOUNT {package_id}"));
+}
+
+fn send_reconcile_request(request: &str) {
+    let socket = std::env::var_os(RECONCILE_SOCKET_ENV).map(PathBuf::from).unwrap_or_else(|| PathBuf::from(RECONCILE_SOCKET));
+    match request_reconcile(&socket, request) {
+        Ok(reply) => log::info!("install: reconcile: {}", reply.lines().next().unwrap_or("done")),
+        Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::ConnectionRefused) => {
+            log::debug!("install: no reconcile socket at {}: {e}", socket.display());
+        }
+        Err(e) => log::warn!("install: cannot trigger the reconcile: {e}"),
+    }
+}
+
+fn request_reconcile(socket: &Path, request: &str) -> io::Result<String> {
+    let mut stream = UnixStream::connect(socket)?;
+    stream.set_read_timeout(Some(RECONCILE_TIMEOUT))?;
+    stream.set_write_timeout(Some(RECONCILE_TIMEOUT))?;
+    stream.write_all(format!("{request}\n").as_bytes())?;
+    stream.shutdown(std::net::Shutdown::Write)?;
+    let mut reply = String::new();
+    stream.read_to_string(&mut reply)?;
+    Ok(reply)
+}
 
 /// A code for the client and a text with the reason.
 #[derive(Debug, PartialEq, Eq)]
@@ -183,9 +223,21 @@ pub fn run(job: &Job, places: &Places, tv: &impl PackageManager, record: &mut Re
             change(package, *action, places, tv, record)
         }
     };
+    let changes_mounts = match job {
+        Job::Install { .. } => true,
+        Job::Change { action, .. } => *action == Action::Remove,
+    };
     match result {
-        Ok(()) => record.phase(Phase::Done),
+        Ok(()) => {
+            if changes_mounts {
+                reconcile_code_mounts();
+            }
+            record.phase(Phase::Done);
+        }
         Err(Failure(code, detail)) => {
+            if changes_mounts {
+                reconcile_code_mounts();
+            }
             log::warn!("install: {code}: {detail}");
             record.fail(code, &detail);
         }
@@ -219,6 +271,7 @@ fn change(id: &str, action: Action, places: &Places, tv: &impl PackageManager, r
     }
     if action == Action::Remove {
         record.phase(Phase::Removing);
+        unmount_code_mounts(id);
         return tv.remove(id).map_err(|e| Failure("remove-failed", e));
     }
     record.phase(Phase::Changing);
@@ -329,6 +382,7 @@ fn install(
 
     record.check().map_err(io("cancel"))?;
     record.phase(Phase::Installing);
+    unmount_code_mounts(&id);
     tv.install(&package, &mut |percent| record.percent(percent)).map_err(|e| Failure("install-failed", e))
 }
 

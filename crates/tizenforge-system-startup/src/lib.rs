@@ -30,6 +30,12 @@ const HAND_OVER: Duration = Duration::from_secs(15);
 const ENTRY_POINT: &str = "entry_point";
 /// The wait of the event loop while the boot work runs.
 const STEP: Duration = Duration::from_millis(20);
+/// The root service writes this marker before it starts, when the boot reconcile pass is needed.
+const RECONCILE_EXPECTED: &str = "/run/tizenforge-reconcile.expected";
+/// The root service writes this marker after the read-only bind reconcile pass.
+const RECONCILE_DONE: &str = "/run/tizenforge-reconcile.done";
+/// The longest wait for the boot reconcile pass before the on-boot services start.
+const RECONCILE_WAIT: Duration = Duration::from_secs(12);
 
 tizenforge_app::app_main!(main);
 
@@ -132,6 +138,9 @@ fn main(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
                     match &mut boot {
                         Some((_, pending)) => {
                             if pending.is_none() {
+                                if wait_for_reconcile(Path::new(RECONCILE_EXPECTED), Path::new(RECONCILE_DONE), RECONCILE_WAIT) {
+                                    log::info!("startup: root reconcile finished at {:.1} s", uptime());
+                                }
                                 start_services(&mut launches, &shared::services_off(&dir));
                             }
                             *pending = Some(home);
@@ -264,6 +273,24 @@ fn restart(launches: &mut Launches, id: &str) {
     }
 }
 
+/// Waits for the boot reconcile pass only when the root service expects one. Returns false on a timeout.
+fn wait_for_reconcile(expected: &Path, done: &Path, timeout: Duration) -> bool {
+    if !expected.exists() {
+        return true;
+    }
+    let deadline = Instant::now() + timeout;
+    loop {
+        if done.exists() {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            log::warn!("startup: the root reconcile did not finish in {timeout:?}");
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
 /// AMD starts the on-boot services about 30 seconds after the Home app, so this app starts them earlier.
 fn start_services(launches: &mut Launches, off: &BTreeSet<String>) {
     let apps = ApplicationManager::installed_applications().unwrap_or_else(|e| {
@@ -277,6 +304,27 @@ fn start_services(launches: &mut Launches, off: &BTreeSet<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_reconcile_wait_skips_without_the_expected_marker_and_finishes_on_done() {
+        let dir = std::env::temp_dir().join(format!("tf-startup-reconcile-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let expected = dir.join("expected");
+        let done = dir.join("done");
+        assert!(wait_for_reconcile(&expected, &done, Duration::from_millis(10)));
+        std::fs::write(&expected, "").unwrap();
+        let done_path = done.clone();
+        let writer = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(50));
+            std::fs::write(done_path, "").unwrap();
+        });
+        assert!(wait_for_reconcile(&expected, &done, Duration::from_secs(1)));
+        writer.join().unwrap();
+        std::fs::remove_file(&done).unwrap();
+        assert!(!wait_for_reconcile(&expected, &done, Duration::from_millis(30)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn counts_the_starts_until_the_home_app_opens() {

@@ -351,3 +351,24 @@ fn an_app_of_the_user_can_be_removed_but_not_disabled() {
     assert_eq!((state.phase, state.label.as_str()), (Phase::Done, "Media library"));
     assert_eq!(*f.tv.removed.borrow(), [USER_APP]);
 }
+
+#[test]
+fn the_reconcile_request_sends_the_command_and_reads_the_reply() {
+    use std::io::{Read, Write};
+    let root = std::env::temp_dir().join(format!("system-install-reconcile-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).unwrap();
+    let socket = root.join("sock");
+    let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let mut line = String::new();
+        stream.read_to_string(&mut line).unwrap();
+        stream.write_all(b"scanned 1\n").unwrap();
+        line
+    });
+    let reply = request_reconcile(&socket, "UNMOUNT org.example").unwrap();
+    assert_eq!(reply, "scanned 1\n");
+    assert_eq!(server.join().unwrap(), "UNMOUNT org.example\n");
+    let _ = fs::remove_dir_all(&root);
+}

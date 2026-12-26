@@ -56,6 +56,8 @@ impl Owner<'_> {
         if option_env!("TF_SYSTEM_CHECK").is_some() {
             return;
         }
+        // A package change can add or replace the code folders of a wrapper.
+        std::thread::spawn(tizenforge_system_install::reconcile_code_mounts);
         if change == PackageEventType::Uninstall
             && let Some((enabled, disabled)) = services::at_boot(&self.prefix)
         {
