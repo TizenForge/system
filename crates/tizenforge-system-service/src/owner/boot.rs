@@ -70,6 +70,15 @@ impl Owner<'_> {
         self.compare_services();
     }
 
+    pub(super) fn package_changing(&mut self, change: PackageEventType, package_id: &str) {
+        if option_env!("TF_SYSTEM_CHECK").is_some() || !unmounts_on_start(change) {
+            return;
+        }
+        // A read-only bind of the old code blocks the package manager during an update or removal.
+        let package_id = package_id.to_string();
+        std::thread::spawn(move || tizenforge_system_install::unmount_code_mounts(&package_id));
+    }
+
     pub(super) fn compare_services(&mut self) {
         self.switch.due = Some(Instant::now());
         self.switch.attempts = 0;
@@ -240,5 +249,23 @@ impl Owner<'_> {
             log::warn!("system: {id} does not run, so the service starts it");
             self.start_service(&id);
         }
+    }
+}
+
+fn unmounts_on_start(change: PackageEventType) -> bool {
+    matches!(change, PackageEventType::Update | PackageEventType::Uninstall)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_update_or_uninstall_unmounts_the_old_code_at_start() {
+        assert!(unmounts_on_start(PackageEventType::Update));
+        assert!(unmounts_on_start(PackageEventType::Uninstall));
+        assert!(!unmounts_on_start(PackageEventType::Install));
+        assert!(!unmounts_on_start(PackageEventType::Move));
+        assert!(!unmounts_on_start(PackageEventType::ClearData));
     }
 }

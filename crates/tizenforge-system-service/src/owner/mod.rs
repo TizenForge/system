@@ -151,6 +151,9 @@ pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
                     Some(PackagesEvent::PackageChanged(change)) if change.state == PackageEventState::Completed => {
                         owner.package_changed(change.event_type);
                     }
+                    Some(PackagesEvent::PackageChanged(change)) if change.state == PackageEventState::Started => {
+                        owner.package_changing(change.event_type, &change.package_id);
+                    }
                     _ => {}
                 },
             }
