@@ -1,8 +1,9 @@
 //! `eme::IEME`, the C++ class of the TV for the content decryption modules. The TV has no header for it.
 use std::collections::HashMap;
 use std::ffi::{CStr, c_int, c_void};
+use std::mem::ManuallyDrop;
 use std::ptr::{null, null_mut};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use tizenforge_sys::drmdecrypt::{self, drm_cipher_data, drm_secure_handle, drm_subsample, drm_subsample_list};
 use tizenforge_system_drm::{Decrypted, Key, KeyStatus, Packet, code};
@@ -11,7 +12,14 @@ use tizenforge_system_drm::{Decrypted, Key, KeyStatus, Packet, code};
 #[cfg(target_pointer_width = "32")]
 const _: () = assert!(size_of::<drm_cipher_data>() == 68);
 
-/// The layout of `std::string` in libstdc++. A short string points into itself, so it must not move.
+/// The TV before Tizen 4.0 has the `std::string` of GCC 4: one pointer to the text, with a `Shared` before the text.
+static OLD_STRINGS: AtomicBool = AtomicBool::new(false);
+
+fn old_strings() -> bool {
+    OLD_STRINGS.load(Ordering::Relaxed)
+}
+
+/// The layout of `std::string` in libstdc++. A short string points into itself, so it must not move. The string of GCC 4 uses only `data`.
 #[repr(C)]
 struct CxxString {
     data: *mut u8,
@@ -19,10 +27,56 @@ struct CxxString {
     buffer: [u8; 16],
 }
 
+#[repr(C)]
+struct Shared {
+    length: usize,
+    capacity: usize,
+    /// The number of the other strings with this text. It is negative while one string must keep its own copy.
+    others: AtomicI32,
+}
+
+impl Shared {
+    fn allocate(bytes: &[u8]) -> *mut u8 {
+        // The library frees each text except its own empty one, so an empty text here also has a capacity.
+        let capacity = bytes.len().max(1);
+        // SAFETY: the allocation has the size of the header, the text and the zero at the end.
+        unsafe {
+            let shared: *mut Shared = libc::malloc(size_of::<Shared>() + capacity + 1).cast();
+            assert!(!shared.is_null(), "no memory");
+            shared.write(Shared { length: bytes.len(), capacity, others: AtomicI32::new(0) });
+            let data: *mut u8 = shared.add(1).cast();
+            data.copy_from_nonoverlapping(bytes.as_ptr(), bytes.len());
+            *data.add(bytes.len()) = 0;
+            data
+        }
+    }
+
+    /// # Safety
+    /// `data` must be the text of a live string of GCC 4.
+    unsafe fn of(data: *const u8) -> *mut Shared {
+        // SAFETY: the header is directly before the text.
+        unsafe { data.cast::<Shared>().sub(1).cast_mut() }
+    }
+
+    /// # Safety
+    /// `data` must be the text of a live string of GCC 4, which nothing uses after this call.
+    unsafe fn release(data: *mut u8) {
+        // SAFETY: the caller gives a live text. The empty text of the library is static and the only one without a capacity.
+        unsafe {
+            let shared = Shared::of(data);
+            if (*shared).capacity != 0 && (*shared).others.fetch_sub(1, Ordering::AcqRel) <= 0 {
+                libc::free(shared.cast());
+            }
+        }
+    }
+}
+
 impl CxxString {
     fn new(bytes: &[u8]) -> Box<CxxString> {
         let mut s = Box::new(CxxString { data: null_mut(), length: bytes.len(), buffer: [0; 16] });
-        if bytes.len() < s.buffer.len() {
+        if old_strings() {
+            s.data = Shared::allocate(bytes);
+        } else if bytes.len() < s.buffer.len() {
             s.buffer[..bytes.len()].copy_from_slice(bytes);
             s.data = s.buffer.as_mut_ptr();
         } else {
@@ -39,15 +93,29 @@ impl CxxString {
         s
     }
 
+    /// # Safety
+    /// `this` must point to a live string. A string of GCC 4 has only its first field.
+    unsafe fn text<'a>(this: *const CxxString) -> &'a [u8] {
+        // SAFETY: a live string has `length` bytes, and this reads `length` only where the string has it.
+        unsafe {
+            let data = (*this).data;
+            let length = if old_strings() { (*Shared::of(data)).length } else { (*this).length };
+            std::slice::from_raw_parts(data, length)
+        }
+    }
+
     fn bytes(&self) -> &[u8] {
-        // SAFETY: a live string has `length` bytes.
-        unsafe { std::slice::from_raw_parts(self.data, self.length) }
+        // SAFETY: self is live.
+        unsafe { CxxString::text(self) }
     }
 }
 
 impl Drop for CxxString {
     fn drop(&mut self) {
-        if self.data.cast_const() != self.buffer.as_ptr() {
+        if old_strings() {
+            // SAFETY: self owns its text, and this is the last use.
+            unsafe { Shared::release(self.data) };
+        } else if self.data.cast_const() != self.buffer.as_ptr() {
             // SAFETY: operator new of libstdc++ uses malloc, and so does `new`.
             unsafe { libc::free(self.data.cast()) };
         }
@@ -71,8 +139,39 @@ struct Node {
     parent: *mut Node,
     left: *mut Node,
     right: *mut Node,
-    key: CxxString,
+    entry: Entry,
+}
+
+#[repr(C)]
+union Entry {
+    new: ManuallyDrop<Pair<CxxString>>,
+    old: Pair<*mut u8>,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+struct Pair<T> {
+    id: T,
     status: c_int,
+}
+
+impl Entry {
+    /// # Safety
+    /// The entry must be live, and nothing uses it after this call.
+    unsafe fn take(&mut self) -> Key {
+        // SAFETY: the version of the library selects the field, and the string of GCC 4 has only the pointer.
+        let (id, status) = unsafe {
+            if old_strings() {
+                let id = CxxString::text((&raw const self.old.id).cast()).to_vec();
+                Shared::release(self.old.id);
+                (id, self.old.status)
+            } else {
+                let new = ManuallyDrop::take(&mut self.new);
+                (new.id.bytes().to_vec(), new.status)
+            }
+        };
+        Key { id, status: KeyStatus::from_raw(u8::try_from(status).unwrap_or(u8::MAX)) }
+    }
 }
 
 impl KeyMap {
@@ -95,11 +194,7 @@ impl KeyMap {
             // SAFETY: the library made the node with operator new, and nothing else points to it.
             unsafe {
                 nodes.extend([(*node).left, (*node).right]);
-                keys.push(Key {
-                    id: (*node).key.bytes().to_vec(),
-                    status: KeyStatus::from_raw(u8::try_from((*node).status).unwrap_or(u8::MAX)),
-                });
-                (&raw mut (*node).key).drop_in_place();
+                keys.push((*node).entry.take());
                 libc::free(node.cast());
             }
         }
@@ -145,19 +240,20 @@ fn sink(listener: &Listener) -> Option<Arc<dyn Sink>> {
     sinks().as_ref()?.get(&listener.number).cloned()
 }
 
-extern "C" fn on_message(this: &Listener, _: &CxxString, kind: c_int, data: &CxxString) {
+extern "C" fn on_message(this: &Listener, _: *const CxxString, kind: c_int, data: *const CxxString) {
     if let Some(sink) = sink(this) {
-        sink.message(u8::try_from(kind).unwrap_or(0), data.bytes());
+        // SAFETY: the library gives a live string.
+        sink.message(u8::try_from(kind).unwrap_or(0), unsafe { CxxString::text(data) });
     }
 }
 
-extern "C" fn on_keys_changed(this: &Listener, _: &CxxString) {
+extern "C" fn on_keys_changed(this: &Listener, _: *const CxxString) {
     if let Some(sink) = sink(this) {
         sink.keys_changed();
     }
 }
 
-extern "C" fn on_removed(_: &Listener, _: &CxxString) {}
+extern "C" fn on_removed(_: &Listener, _: *const CxxString) {}
 
 /// Refuses the network of the host. The app sends all messages.
 extern "C" fn on_network(_: &Listener) -> c_int {
@@ -187,15 +283,19 @@ fn library() -> Result<&'static Library, i32> {
                     log::warn!("system-drm: {:?}", CStr::from_ptr(libc::dlerror()));
                     return None;
                 }
-                Some(Library {
-                    supported: symbol(
-                        handle,
+                let old = !libc::dlsym(handle, c"_ZN3eme4IEME20isKeySystemSupportedERKSs".as_ptr()).is_null();
+                OLD_STRINGS.store(old, Ordering::Relaxed);
+                let (supported, create) = if old {
+                    (c"_ZN3eme4IEME20isKeySystemSupportedERKSs", c"_ZN3eme4IEME6createEPNS_14IEventListenerERKSsbNS_9CDM_MODELE")
+                } else {
+                    (
                         c"_ZN3eme4IEME20isKeySystemSupportedERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEE",
-                    )?,
-                    create: symbol(
-                        handle,
                         c"_ZN3eme4IEME6createEPNS_14IEventListenerERKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEEbNS_9CDM_MODELE",
-                    )?,
+                    )
+                };
+                Some(Library {
+                    supported: symbol(handle, supported)?,
+                    create: symbol(handle, create)?,
                     destroy: symbol(handle, c"_ZN3eme4IEME7destroyEPS0_")?,
                 })
             }
@@ -437,36 +537,92 @@ pub fn release(packet: Decrypted) {
 mod tests {
     use super::*;
 
-    #[test]
-    fn strings_keep_their_bytes() {
-        for length in [0, 1, 15, 16, 5000] {
-            let bytes: Vec<u8> = (0..length).map(|i| i as u8).collect();
-            assert_eq!(CxxString::new(&bytes).bytes(), bytes);
+    // The layout of the strings is global.
+    static LAYOUT: Mutex<()> = Mutex::new(());
+
+    fn with_both_layouts(test: impl Fn()) {
+        let _guard = LAYOUT.lock().unwrap_or_else(PoisonError::into_inner);
+        for old in [true, false] {
+            OLD_STRINGS.store(old, Ordering::Relaxed);
+            test();
         }
     }
 
     #[test]
+    fn strings_keep_their_bytes() {
+        with_both_layouts(|| {
+            for length in [0, 1, 15, 16, 5000] {
+                let bytes: Vec<u8> = (0..length).map(|i| i as u8).collect();
+                assert_eq!(CxxString::new(&bytes).bytes(), bytes);
+            }
+        });
+    }
+
+    #[test]
     fn a_map_gives_all_keys_once() {
-        let node = |id: &[u8], status, left, right| {
-            // SAFETY: the allocation has the size of a node, and the map owns it.
-            unsafe {
-                let node: *mut Node = libc::malloc(size_of::<Node>()).cast();
+        with_both_layouts(|| {
+            let node = |id: &[u8], status, left, right| {
                 // A short string points into itself, so this test uses only long ones.
                 assert!(id.len() >= 16);
-                let key = std::mem::ManuallyDrop::new(CxxString::new(id));
-                node.write(Node { color: 0, parent: null_mut(), left, right, key: std::ptr::read(&**key), status });
-                node
-            }
+                let id = ManuallyDrop::new(CxxString::new(id));
+                let entry = if old_strings() {
+                    Entry { old: Pair { id: id.data, status } }
+                } else {
+                    // SAFETY: the original does not drop.
+                    Entry { new: ManuallyDrop::new(Pair { id: unsafe { std::ptr::read(&**id) }, status }) }
+                };
+                // SAFETY: the allocation has the size of a node, and the map owns it.
+                unsafe {
+                    let node: *mut Node = libc::malloc(size_of::<Node>()).cast();
+                    node.write(Node { color: 0, parent: null_mut(), left, right, entry });
+                    node
+                }
+            };
+            let mut map = KeyMap::new();
+            assert!(map.take().is_empty());
+            let left = node(&[1; 16], 0, null_mut(), null_mut());
+            let right = node(&[3; 16], 2, null_mut(), null_mut());
+            map.root = node(&[2; 16], 1, left, right);
+            let mut keys = map.take();
+            keys.sort_by(|a, b| a.id.cmp(&b.id));
+            let statuses: Vec<_> = keys.iter().map(|key| (key.id[0], key.status)).collect();
+            assert_eq!(statuses, [(1, KeyStatus::Usable), (2, KeyStatus::Expired), (3, KeyStatus::OutputNotAllowed)]);
+            assert!(map.take().is_empty());
+        });
+    }
+
+    /// The libstdc++ of each TV has the functions of the old strings, and Tizen 3.0 uses them.
+    #[test]
+    #[ignore = "needs the TV firmware"]
+    fn firmware_library_takes_and_gives_old_strings() {
+        type Assign = unsafe extern "C" fn(&mut CxxString, &CxxString) -> *mut CxxString;
+        type AssignText = unsafe extern "C" fn(&mut CxxString, *const u8, usize) -> *mut CxxString;
+        let _guard = LAYOUT.lock().unwrap_or_else(PoisonError::into_inner);
+        OLD_STRINGS.store(true, Ordering::Relaxed);
+        // SAFETY: the names contain the types of the functions.
+        let (assign, assign_text) = unsafe {
+            let library = libc::dlopen(c"libstdc++.so.6".as_ptr(), libc::RTLD_NOW);
+            assert!(!library.is_null());
+            (symbol::<Assign>(library, c"_ZNSs6assignERKSs").unwrap(), symbol::<AssignText>(library, c"_ZNSs6assignEPKcj").unwrap())
         };
-        let mut map = KeyMap::new();
-        assert!(map.take().is_empty());
-        let left = node(&[1; 16], 0, null_mut(), null_mut());
-        let right = node(&[3; 16], 2, null_mut(), null_mut());
-        map.root = node(&[2; 16], 1, left, right);
-        let mut keys = map.take();
-        keys.sort_by(|a, b| a.id.cmp(&b.id));
-        let statuses: Vec<_> = keys.iter().map(|key| (key.id[0], key.status)).collect();
-        assert_eq!(statuses, [(1, KeyStatus::Usable), (2, KeyStatus::Expired), (3, KeyStatus::OutputNotAllowed)]);
-        assert!(map.take().is_empty());
+        for text in [&b""[..], b"a", &[7; 5000]] {
+            let source = CxxString::new(text);
+            let (mut copy, mut own) = (CxxString::new(b"before"), CxxString::new(b""));
+            // SAFETY: the strings are live.
+            unsafe {
+                assign(&mut copy, &source);
+                assign_text(&mut own, text.as_ptr(), text.len());
+            }
+            drop(source);
+            assert_eq!((copy.bytes(), own.bytes()), (text, text));
+        }
+    }
+
+    #[test]
+    #[ignore = "needs the TV firmware"]
+    fn firmware_library_refuses_an_unknown_key_system() {
+        // The modules are in /opt/usr/apps/ieme of a TV and not in a firmware, so Widevine needs a test on a TV.
+        let _guard = LAYOUT.lock().unwrap_or_else(PoisonError::into_inner);
+        assert_eq!(supported(b"com.example.none"), Ok(false));
     }
 }

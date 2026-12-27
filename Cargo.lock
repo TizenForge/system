@@ -4578,6 +4578,17 @@ name = "tizenforge-system-drm"
 version = "0.2.3"
 
 [[package]]
+name = "tizenforge-system-drm-server"
+version = "0.2.3"
+dependencies = [
+ "libc",
+ "log",
+ "tizenforge-sys",
+ "tizenforge-system-drm",
+ "tizenforge-system-install",
+]
+
+[[package]]
 name = "tizenforge-system-home"
 version = "0.2.3"
 dependencies = [
@@ -4633,7 +4644,7 @@ dependencies = [
  "tizenforge-system",
  "tizenforge-system-boot",
  "tizenforge-system-core",
- "tizenforge-system-drm",
+ "tizenforge-system-drm-server",
  "tizenforge-system-home",
  "tizenforge-system-install",
  "tizenforge-system-protocol",

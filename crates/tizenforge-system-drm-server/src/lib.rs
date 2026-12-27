@@ -2,7 +2,8 @@
 //! this service calls them. The protocol is in `tizenforge-system-drm`.
 mod cdm;
 
-use crate::reap::PACKAGE_LABEL;
+pub use cdm::supported;
+
 use cdm::{Cdm, Sink};
 use std::io;
 use std::os::fd::AsRawFd;
@@ -10,10 +11,10 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
-use tizenforge_app::{Application, Event};
 use tizenforge_system_drm::{Packet, Writer, address, answer, code, read_frame, request, write_frame};
-use tizenforge_system_install::{Places, is_wrapper};
+use tizenforge_system_install::is_wrapper;
 
 /// Each session uses memory of the TrustZone.
 const MAX_SESSIONS: usize = 16;
@@ -21,48 +22,43 @@ const MAX_SESSIONS: usize = 16;
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
 /// The previous instance can still have the address for a short time.
 const BIND: Duration = Duration::from_secs(10);
-/// A client starts the service again, so it need not wait for the next one.
-const IDLE: Duration = Duration::from_secs(10 * 60);
+/// The Smack label of the processes of a package is this prefix and the package ID.
+const PACKAGE_LABEL: &str = "User::Pkg::";
 
-pub fn run(app: &Application) -> Result<(), Box<dyn std::error::Error>> {
-    let prefix = crate::system(app).strip_suffix(".system").ok_or("expected <prefix>.system")?;
-    // SAFETY: a lost client must give a write error, not a signal.
-    unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN) };
-    let clients = Clients { prefix: format!("{prefix}."), apps: Places::tv(crate::system(app)).apps };
-    loop {
+/// The listener of the service. The sessions run on their own threads.
+pub struct Server {
+    listener: Arc<UnixListener>,
+    acceptor: JoinHandle<()>,
+}
+
+impl Server {
+    pub fn start(prefix: &str, clients: Clients) -> io::Result<Server> {
+        // SAFETY: a lost client must give a write error, not a signal.
+        unsafe { libc::signal(libc::SIGPIPE, libc::SIG_IGN) };
         let listener = Arc::new(bind(prefix)?);
         let acceptor = {
-            let (listener, clients) = (listener.clone(), clients.clone());
+            let listener = listener.clone();
             std::thread::Builder::new().name("drm-accept".into()).spawn(move || accept(&listener, &clients))?
         };
         log::info!("system-drm: ready");
-        if !wait_until_idle(app)? {
-            return Ok(());
-        }
-        refuse(&listener)?;
-        let _ = acceptor.join();
-        // A client can connect just before the shutdown, and its session must stay.
-        if SESSIONS.load(Ordering::Relaxed) == 0 {
-            log::info!("system-drm: no client for {IDLE:?}");
-            return Ok(());
-        }
+        Ok(Server { listener, acceptor })
+    }
+
+    /// Refuses new clients. Gives false when a session is still open, because a client can connect just before the end.
+    pub fn stop(self) -> io::Result<bool> {
+        refuse(&self.listener)?;
+        let _ = self.acceptor.join();
+        Ok(open_sessions() == 0)
     }
 }
 
-/// Gives false when the TV ends the service.
-fn wait_until_idle(app: &Application) -> tizenforge_app::Result<bool> {
-    let mut last = (ACCEPTED.load(Ordering::Relaxed), Instant::now());
-    while last.1.elapsed() < IDLE {
-        let events = app.wait(Duration::from_secs(60))?;
-        if app.stopped() || events.iter().any(|event| matches!(event, Event::Terminate)) {
-            return Ok(false);
-        }
-        let accepted = ACCEPTED.load(Ordering::Relaxed);
-        if SESSIONS.load(Ordering::Relaxed) > 0 || accepted != last.0 {
-            last = (accepted, Instant::now());
-        }
-    }
-    Ok(true)
+pub fn open_sessions() -> usize {
+    SESSIONS.load(Ordering::Relaxed)
+}
+
+/// All sessions since the start. A short one can end between two checks.
+pub fn accepted_sessions() -> usize {
+    ACCEPTED.load(Ordering::Relaxed)
 }
 
 /// New clients get `ConnectionRefused`, and `accept` gives the clients that are already in the queue and then an error.
@@ -84,7 +80,6 @@ fn bind(prefix: &str) -> io::Result<UnixListener> {
 }
 
 static SESSIONS: AtomicUsize = AtomicUsize::new(0);
-/// All sessions since the start. A short one can end between two checks.
 static ACCEPTED: AtomicUsize = AtomicUsize::new(0);
 
 struct Slot;
@@ -103,12 +98,17 @@ impl Drop for Slot {
 
 /// The packages of TizenForge and the Android apps. An Android app has the package ID of its APK.
 #[derive(Clone)]
-struct Clients {
+pub struct Clients {
     prefix: String,
     apps: PathBuf,
 }
 
 impl Clients {
+    /// `apps` is the folder of the installed packages.
+    pub fn new(prefix: &str, apps: PathBuf) -> Clients {
+        Clients { prefix: format!("{prefix}."), apps }
+    }
+
     fn contain(&self, label: &str) -> bool {
         label.strip_prefix(PACKAGE_LABEL).is_some_and(|id| id.starts_with(&self.prefix) || is_wrapper(&self.apps, id))
     }
@@ -299,7 +299,7 @@ mod tests {
             std::fs::create_dir_all(&folder).unwrap();
             std::fs::write(folder.join(file), "").unwrap();
         }
-        let clients = Clients { prefix: "io.github.tizenforge.".into(), apps: apps.clone() };
+        let clients = Clients::new("io.github.tizenforge", apps.clone());
         assert!(clients.contain("User::Pkg::com.example.video"));
         assert!(clients.contain("User::Pkg::io.github.tizenforge.atl"));
         assert!(!clients.contain("User::Pkg::com.example.tizen"));

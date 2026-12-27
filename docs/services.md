@@ -57,6 +57,12 @@ this. After a crash, the open sessions get `Event::Lost`, and the next client st
 
 Only the scheme `cenc` (AES-CTR) works. There are no persistent licenses.
 
+The crate `tizenforge-system-drm-server` has the code of the service. It also builds the program
+`tizenforge-system-drm-server <prefix> <folder of the installed apps>` for a TV that cannot start the service app, for
+example with Tizen 3.0. Root starts this program. It writes its log to stderr, and it runs until a signal. `libcdmbase.so.0`
+of Tizen 3.0 uses the old text layout of GCC 4, and the program detects this. The modules are in `/opt/usr/apps/ieme` of a
+TV, so a firmware image cannot test Widevine. The test of the program on a TV with Tizen 3.0 is open.
+
 To test the service with temporary packages, install `.#test-service-root` and
 `.#drm-probe`, start `org.tfprobe.system.root.drm` and then `org.tfprobe.drm`. The
 probe opens two Widevine sessions, makes two license requests and logs

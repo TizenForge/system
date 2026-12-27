@@ -17,6 +17,7 @@ tizenforge-sys = { git = "https://github.com/TizenForge/platform.git" }
 tizenforge-system-boot = { path = "crates/tizenforge-system-boot" }
 tizenforge-system-client = { path = "crates/tizenforge-system-client" }
 tizenforge-system-drm = { path = "crates/tizenforge-system-drm" }
+tizenforge-system-drm-server = { path = "crates/tizenforge-system-drm-server" }
 tizenforge-system-protocol = { path = "crates/tizenforge-system-protocol" }
 tizenforge-system-install = { path = "crates/tizenforge-system-install" }
 tizenforge-system-core = { path = "crates/tizenforge-system-core" }

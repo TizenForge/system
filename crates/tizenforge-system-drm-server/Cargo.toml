@@ -1,0 +1,13 @@
+[package]
+name = "tizenforge-system-drm-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+tizenforge-sys = { workspace = true, features = ["drmdecrypt"] }
+tizenforge-system-drm.workspace = true
+tizenforge-system-install.workspace = true
+log.workspace = true
+libc.workspace = true
