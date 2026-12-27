@@ -60,8 +60,10 @@ Only the scheme `cenc` (AES-CTR) works. There are no persistent licenses.
 The crate `tizenforge-system-drm-server` has the code of the service. It also builds the program
 `tizenforge-system-drm-server <prefix> <folder of the installed apps>` for a TV that cannot start the service app, for
 example with Tizen 3.0. Root starts this program. It writes its log to stderr, and it runs until a signal. `libcdmbase.so.0`
-of Tizen 3.0 uses the old text layout of GCC 4, and the program detects this. The modules are in `/opt/usr/apps/ieme` of a
-TV, so a firmware image cannot test Widevine. The test of the program on a TV with Tizen 3.0 is open.
+of Tizen 3.0 uses the old text layout of GCC 4, and the program detects this. On that version, the
+folder `/opt/usr/apps/ieme/plugin` of a TV has links to the modules in `/usr/lib`. A firmware image has the modules without
+the links, so the check in QEMU finds no key system. On a rooted TV with Tizen 3.0, the program runs, the TV reports Widevine
+as supported, and an app finds the key system. No protected stream was tested there.
 
 To test the service with temporary packages, install `.#test-service-root` and
 `.#drm-probe`, start `org.tfprobe.system.root.drm` and then `org.tfprobe.drm`. The
