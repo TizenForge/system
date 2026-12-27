@@ -621,7 +621,7 @@ mod tests {
     #[test]
     #[ignore = "needs the TV firmware"]
     fn firmware_library_refuses_an_unknown_key_system() {
-        // The modules are in /opt/usr/apps/ieme of a TV and not in a firmware, so Widevine needs a test on a TV.
+        // A firmware image lacks the links to the modules in /opt/usr/apps/ieme, so Widevine needs a test on a TV.
         let _guard = LAYOUT.lock().unwrap_or_else(PoisonError::into_inner);
         assert_eq!(supported(b"com.example.none"), Ok(false));
     }
